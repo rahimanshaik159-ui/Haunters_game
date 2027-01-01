@@ -5,7 +5,13 @@ import { cfg } from '../config';
 import { avatarDataUrl } from '../services/avatar';
 import { db, fs } from '../services/firebase';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { query, ref, onValue, limitToLast, get, remove } from 'firebase/database';
 import { notification } from 'antd';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { Avatar } from '../components/ui/Avatar';
+import { Badge } from '../components/ui/Badge';
+import { StatusChip } from '../components/ui/StatusChip';
 
 export default function Dashboard() {
   const u = useUser();
@@ -28,7 +34,7 @@ export default function Dashboard() {
   useEffect(() => {
     const stop = onValue(query(ref(db, 'lobby'), limitToLast(30)), s => {
       const v = s.val() || {};
-      setG(Object.entries(v).filter(([, x ]) => Date.now() - x.createdAt < 3 * 3600 * 1000 && x.open).map(([id, x ]) => ({ id, ...x })));
+      setG(Object.entries(v).filter(([, x]) => Date.now() - x.createdAt < 3 * 3600 * 1000 && x.open).map(([id, x]) => ({ id, ...x })));
     });
     return stop;
   }, []);
@@ -62,7 +68,7 @@ export default function Dashboard() {
         }
         setActive({ loading: false, game: { id, meta, player: me }, message: me.alive === false ? 'You were eliminated — spectating remains available from the game link.' : '' });
       }, e => setActive({ loading: false, game: null, message: 'Error loading game' }));
-    });
+    }, e => setActive({ loading: false, game: null, message: 'Error loading game' }));
     return () => { stop(); gameStop(); };
   }, [u.uid]);
 
@@ -85,14 +91,14 @@ export default function Dashboard() {
 
   const avatarBlock = avatar ?
     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-      <div style={{ fontSize: 12, color: 'var(--muted)' }}>Skin {avatar.skin ?? 0} · Hair {avatar.hair ?? 0} · Shirt {avatar.shirt ?? 0} · Pants {avatar.pants ?? 0} · Shoes {avatar.shoes ?? 0}</div>
+      <div style={{ fontSize: 12, color: 'var(--fg-muted)' }}>Skin {avatar.skin ?? 0} · Hair {avatar.hair ?? 0} · Shirt {avatar.shirt ?? 0} · Pants {avatar.pants ?? 0} · Shoes {avatar.shoes ?? 0}</div>
       <Link className="btn sm g" to="/avatar">Edit Avatar</Link>
     </div> :
-    <button className="btn sm g" onClick={() => navigate('/avatar')}>Create Avatar</button>;
+    <Button variant="success" size="sm" onClick={() => navigate('/avatar')}>Create Avatar</Button>;
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      <nav className="border-b border-[var(--border)] bg-[var(--nav)] flex items-center justify-between px-4 py-3">
+    <div className="min-h-screen min-h-[100dvh] bg-[var(--bg-page)] text-[var(--fg-primary)]">
+      <nav className="border-b border-[var(--border-primary)] bg-[var(--panel)] flex items-center justify-between px-4 py-3">
         <div className="flex items-center gap-4">
           <h1 className="text-xl font-bold">HAUNTERS</h1>
         </div>
@@ -104,76 +110,75 @@ export default function Dashboard() {
       </nav>
 
       <main className="p-4 md:p-6 max-w-2xl mx-auto">
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--text)] mb-6">Welcome, {u?.displayName || 'player'}</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-[var(--fg-primary)] mb-6">Welcome, {u?.displayName || 'player'}</h1>
 
         {!u?.emailVerified && (
-          <div className="alert alert-warning mb-4">
-            <p>Email not verified — check your inbox.</p>
+          <div className="bg-[var(--alert-bg)] border border-[var(--alert-border)] text-[var(--alert-text)] rounded-xl p-4 mb-4 flex items-center gap-3">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+            <span>Email not verified — check your inbox.</span>
           </div>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
           {/* Quick actions */}
-          <div>
-            <h2 className="text-sm font-medium text-[var(--muted)] mb-4">Quick Actions</h2>
+          <Card variant="elevated" padding="lg">
+            <h2 className="text-sm font-medium text-[var(--fg-muted)] mb-4">Quick Actions</h2>
             <div className="grid grid-cols-2 gap-3">
-              <button
-                onClick={() => navigate('/home')}
-                className="btn-outline w-full justify-center"
-              >
-                <span>Home</span>
-              </button>
-              <button
-                onClick={() => navigate('/create')}
-                className="btn-primary w-full justify-center"
-              >
-                <span>Create Game</span>
-              </button>
+              <Link to="/home">
+                <Button variant="outline" className="w-full justify-center">
+                  <span>Home</span>
+                </Button>
+              </Link>
+              <Link to="/create">
+                <Button variant="primary" className="w-full justify-center">
+                  <span>Create Game</span>
+                </Button>
+              </Link>
             </div>
             <div className="grid grid-cols-2 gap-3 mt-4">
-              <button
-                onClick={() => navigate('/join')}
-                className="btn-outline w-full justify-center"
-              >
-                <span>Join Game</span>
-              </button>
-              <button
-                onClick={() => navigate('/avatar')}
-                className="btn-success w-full justify-center"
-              >
-                <span>Avatar Studio</span>
-              </button>
+              <Link to="/join">
+                <Button variant="outline" className="w-full justify-center">
+                  <span>Join Game</span>
+                </Button>
+              </Link>
+              <Link to="/avatar">
+                <Button variant="success" className="w-full justify-center">
+                  <span>Avatar Studio</span>
+                </Button>
+              </Link>
             </div>
-          </div>
+          </Card>
 
           {/* Stats card */}
-          <div>
-            <h2 className="text-sm font-medium text-[var(--muted)] mb-4">Statistics</h2>
+          <Card variant="elevated" padding="lg">
+            <h2 className="text-sm font-medium text-[var(--fg-muted)] mb-4">Statistics</h2>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <p className="text-2xl font-bold text-[var(--haunter)]" id="stat-games">0</p>
-                <p className="text-xs text-[var(--muted)]">Games</p>
+                <p className="text-xs text-[var(--fg-muted)]">Games Played</p>
               </div>
               <div>
                 <p className="text-2xl font-bold text-[var(--civilian)]" id="stat-wins">0</p>
-                <p className="text-xs text-[var(--muted)]">Wins</p>
+                <p className="text-xs text-[var(--fg-muted)]">Wins</p>
               </div>
             </div>
-          </div>
+          </Card>
         </div>
 
         <div>
-          <h2 className="text-sm font-medium text-[var(--muted)] mb-4">Public Games</h2>
+          <h2 className="text-sm font-medium text-[var(--fg-muted)] mb-4">Public Games</h2>
           <div className="grid grid-cols-1 gap-3">
-            {g.length === 0 && <p className="text-[var(--muted)]">No public games right now. Create one!</p>}
+            {g.length === 0 && <p className="text-[var(--fg-muted)]">No public games right now. Create one!</p>}
             {g.map(x => (
-              <div key={x.id} className="border rounded-md p-3 hover:bg-[var(--panel-2)] transition-colors">
+              <Card key={x.id} variant="default" padding="md" hover className="transition-colors">
                 <div className="flex justify-between items-start">
                   <div>
                     <p className="font-medium">{x.name || 'Unnamed Game'}</p>
-                    <p className="text-sm text-[var(--muted)]">{x.radius} m · max {x.max} players</p>
+                    <p className="text-sm text-[var(--fg-muted)]">{x.radius} m · max {x.max} players</p>
                   </div>
-                  <button className="btn ghost text-xs" to={`/join?code=${x.id}`}>Join</button>
+                  <Link to={`/join?code=${x.id}`}>
+                    <Button variant="ghost" size="sm">Join</Button>
+                  </Link>
                 </div>
               </div>
             ))}

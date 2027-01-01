@@ -1,167 +1,181 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useUser } from '../App.jsx';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { Avatar } from '../components/ui/Avatar';
+import { StatusChip } from '../components/ui/StatusChip';
+import { db } from '../services/firebase';
+import { ref, onValue, update, remove, set } from 'firebase/database';
 import { cfg } from '../config';
-import { db, fs } from '../services/firebase';
-import { doc, onValue, setDoc, remove } from 'firebase/firestore';
-import { AvatarMarker } from '../components/AvatarMarker';
-import { avatarDataUrl } from '../services/avatar';
 
 export default function WaitingLobby() {
   const { id } = useParams();
   const u = useUser();
   const navigate = useNavigate();
-  const [g, setG] = useState(undefined);
+  const [g, setG] = useState(null);
   const [msg, setMsg] = useState('');
   const [host, setHost] = useState(false);
   const [ready, setReady] = useState(false);
-  const [players, setPlayers] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Load game state
   useEffect(() => {
-    if (!id) return;
     const gameRef = ref(db, `games/${id}`);
-    const metaRef = ref(db, `games/${id}/meta`);
-    const playersRef = ref(db, `games/${id}/players`);
-
-    const stopMeta = onValue(metaRef, snap => {
-      const meta = snap.val();
-      if (!meta) return;
-      setG(prev => {
-        if (!prev) return { meta, players: {} };
-        const p = prev.players || {};
-        const me = meta.players?.[u?.uid];
-        return { ...prev, meta, me };
-      });
-    });
-
-    const stopPlayers = onValue(playersRef, snap => {
-      const players = snap.val() || {};
-      setPlayers(Object.entries(players).map(([k, p]) => ({
-        key: k,
-        ...p,
-        isHost: k === meta?.host,
-        ready: p.ready,
-        avatar: p.avatar,
-        role: p.role,
-        alive: p.alive,
-      })));
-    });
-
-    return () => { stopMeta(); stopPlayers(); };
-  }, [id, u?.uid]);
-
-  useEffect(() => {
-    if (g?.meta?.status === 'waiting') {
+    const unsub = onValue(gameRef, snap => {
+      const game = snap.val();
+      if (!game) {
+        setG(null);
+        setLoading(false);
+        return;
+      }
+      setG(game);
       setLoading(false);
-    }
-  }, [g?.meta?.status]);
+      const me = game.players?.[u.uid];
+      if (me) {
+        setHost(game.meta?.host === u.uid);
+        setReady(me.ready || false);
+      }
+    });
+    return () => unsub();
+  }, [id]);
 
-  // Handle ready toggle
-  const toggleReady = async () => {
-    if (!g?.meta?.host || !u?.uid) return;
+  if (loading) return <div className="min-h-screen min-h-[100dvh] flex items-center justify-center"><div className="animate-spin w-8 h-8 border-2 border-[var(--civilian)] border-t-transparent rounded-full" /></div>;
+  if (!g || !g.meta) return <div className="min-h-screen min-h-[100dvh] flex items-center justify-center"><p className="text-[var(--fg-muted)]">Game not found.</p></div>;
+  if (!g.players?.[u.uid]) return <div className="min-h-screen min-h-[100dvh] flex items-center justify-center"><Link to="/dashboard" className="btn ghost">Back to Dashboard</Link></div>;
+
+  const m = g.meta;
+  const ps = Object.entries(g.players || {});
+  const link = `${cfg.siteUrl}${import.meta.env.BASE_URL.replace(/\/$/,'')}/join?code=${id}`;
+
+  const start = async () => {
+    if (ps.length < 2) return setMsg('Need at least 2 players.');
+    if (m.haunters >= ps.length) return setMsg('Too many haunters for this player count.');
+
+    const ids = ps.map(([k]) => k).sort(() => Math.random() - 0.5);
+    const updates = {};
+    ids.forEach((k, i) => {
+      updates[`games/${id}/players/${k}/role`] = i < m.haunters ? 'haunter' : 'civilian';
+      updates[`games/${id}/players/${k}/health`] = 100;
+      updates[`games/${id}/players/${k}/alive`] = true;
+    });
+    updates[`games/${id}/meta/status`] = 'playing';
+    updates[`games/${id}/meta/startedAt`] = Date.now();
+    updates[`lobby/${id}/open`] = false;
+
     try {
-      await set(ref(db, `games/${id}/players/${u.uid}`), {
-        ...g.players[u.uid],
-        ready: !g.players[u.uid]?.ready,
-      });
-    } catch (e) { setM('Failed to update ready state'); }
+      await update(ref(db), updates);
+    } catch (err) {
+      setMsg('Failed to start game. Please try again.');
+    }
   };
 
-  // Handle leave
+  const cancel = async () => {
+    if (!window.confirm('Are you sure you want to cancel this game?')) return;
+    try {
+      await update(ref(db, `games/${id}/meta`), { status: 'cancelled', endedAt: Date.now() });
+      if (m.pub) await remove(ref(db, `lobby/${id}`));
+      navigate('/dashboard');
+    } catch (err) {
+      setMsg('Could not cancel game.');
+    }
+  };
+
   const leave = async () => {
-    if (!id || !u?.uid) return;
     try {
       await remove(ref(db, `games/${id}/players/${u.uid}`));
       await remove(ref(db, `users/${u.uid}/activeGameId`));
       navigate('/dashboard');
-    } catch (e) { setM('Failed to leave game'); }
+    } catch (err) {
+      setMsg('Could not leave game.');
+    }
   };
 
-  if (!g?.meta) return null;
-
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      <nav className="border-b border-[var(--border)] bg-[var(--nav)] px-4 py-3">
-        <div className="flex items-center gap-4">
+    <div className="min-h-screen min-h-[100dvh] bg-[var(--bg-page)] text-[var(--fg-primary)]">
+      <nav className="border-b border-[var(--border-primary)] bg-[var(--panel)] px-4 py-3">
+        <div className="flex items-center justify-between">
           <h1 className="text-xl font-bold">Waiting Lobby</h1>
-          <button className="btn ghost text-sm" onClick={() => navigate('/dashboard')}>Leave</button>
+          <Link to="/dashboard" className="btn ghost text-sm">Leave</Link>
         </div>
       </nav>
 
       <main className="p-4 md:p-6 max-w-2xl mx-auto">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Game info */}
-          <div>
-            <h2 className="text-sm font-medium text-[var(--muted)] mb-4">Game Configuration</h2>
-            <p className="text-sm text-[var(--muted)] mb-2"><strong>Host:</strong> {g.meta.host ? 'Host' : 'Unknown'}</p>
-            <p className="text-sm text-[var(--muted)] mb-2"><strong>Players:</strong> {g.players ? Object.keys(g.players).length : 0} / {g.meta?.max || 8}</p>
-            <p className="text-sm text-[var(--muted)] mb-2"><strong>Max Haunters:</strong> {g.meta?.haunters || 1}</p>
-            <p className="text-sm text-[var(--muted)]"><strong>Duration:</strong> {g.meta?.duration} min</p>
-            <p className="text-sm text-[var(--muted)]"><strong>Shrink every:</strong> {g.meta?.shrinkMin} min</p>
-          </div>
-
-          {/* Players */}
-          <div>
-            <h2 className="text-sm font-medium text-[var(--muted)] mb-4">Players {g.players ? Object.keys(g.players).length : 0}</h2>
-            {g.players && g.players.length > 0 && g.players.map((p, i) => (
-              <div key={p.key} className="border rounded-md p-3 mb-2 flex items-center gap-3" style={{ borderColor: p.isHost ? 'var(--haunter)' : 'var(--border)' }}>
-                <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: 'var(--panel-2)', color: 'var(--text)' }}>
-                  {p.avatar ? (
-                    <img
-                      src={avatarDataUrl(p.avatar, 32)}
-                      alt={p.name}
-                      className="w-8 h-8 rounded-object"
-                    />
-                  ) : (
-                    <div className="flex items-center justify-center text-xs" style={{ color: 'var(--muted)' }}>
-                      {p.name ? p.name[0] : '—'}
-                    </div>
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium truncate">{p.name || 'Player'}</p>
-                  <p className="text-xs text-[var(--muted)]">{p.role && p.role === 'haunter' ? 'Haunter' : 'Civilian'}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className={`btn ${p.ready ? 'btn-success' : 'btn-outline'} text-xs px-2 py-1 rounded">${p.ready ? 'Ready' : 'Not Ready'}</span>}
-                  {p.isHost && (
-                    <button
-                      className="btn ghost text-xs px-2 py-1 rounded"
-                      onClick={toggleReady}
-                    >
-                      Toggle Ready
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-            {!g.players || g.players.length === 0 && (
-              <p className="text-sm text-[var(--muted)]">Waiting for players...</p>
-            )}
-          </div>
+        <h1 className="text-2xl font-bold tracking-tight text-[var(--fg-primary)] mb-2">{m.name}</h1>
+        <div className="mb-4">
+          <code className="bg-[var(--panel-2)] px-3 py-1 rounded-lg text-[var(--haunter)] font-mono text-lg">{id}</code>
         </div>
 
-        {/* Host controls */}
-        {g.meta.host === u?.uid && (
-          <div className="mt-6 p-4 rounded-md bg-[var(--panel-2)]">
-            <h3 className="text-sm font-medium text-[var(--muted)] mb-3">Host Controls</h3>
-            <button
-              onClick={startGame}
-              className="btn-primary w-full mb-3"
-              disabled={Object.keys(g.players || {}).length < 2}
-            >
-              Start Game
-            </button>
-            <button
-              onClick={leave}
-              className="btn ghost w-full"
-            >
-              Leave Game
-            </button>
+        <Card variant="default" padding="lg" className="mb-6">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-medium text-[var(--fg-muted)]">Game Settings</h3>
+            <StatusChip variant={m.pub ? 'civilian' : 'haunter'}>
+              {m.pub ? 'Public' : 'Private'}
+            </StatusChip>
           </div>
-        )}
+          <div className="grid grid-cols-2 gap-3 text-sm text-[var(--fg-muted)]">
+            <div><strong>Radius:</strong> {m.radius} m</div>
+            <div><strong>Duration:</strong> {m.duration} min</div>
+            <div><strong>Shrink every:</strong> {m.shrinkMin} min</div>
+            <div><strong>Haunters:</strong> {m.haunters}</div>
+            <div><strong>Max players:</strong> {m.max}</div>
+          </div>
+        </Card>
+
+        <Card variant="default" padding="lg" className="mb-6">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-medium text-[var(--fg-muted)]">Players {ps.length}/{m.max}</h3>
+            <div className="flex items-center gap-2">
+              <StatusChip variant="haunter" size="sm" dot>Haunter</StatusChip>
+              <StatusChip variant="civilian" size="sm" dot>Civilian</StatusChip>
+            </div>
+          </div>
+          {ps.map(([k, p]) => (
+            <div key={k} className="flex items-center justify-between py-2 border-b border-[var(--border-primary)] last:border-0">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-full bg-[var(--panel-2)] flex items-center justify-center text-sm font-medium" style={{ border: `2px solid ${p.role === 'haunter' ? 'var(--haunter)' : 'var(--civilian)'}` }}>
+                  {p.name?.charAt(0) || '?'}
+                </div>
+                <div>
+                  <p className="font-medium">{p.name || 'Player'}</p>
+                  <p className="text-xs text-[var(--fg-muted)]">
+                    <StatusChip variant={p.role === 'haunter' ? 'haunter' : 'civilian'} size="xs">{p.role}</StatusChip>
+                    {' '}
+                    <StatusChip variant={p.ready ? 'success' : 'ghost'} size="xs">{p.ready ? 'Ready' : 'Not ready'}</StatusChip>
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {k === m.host && <StatusChip variant="haunter" size="xs">Host</StatusChip>}
+                {p.ready && <StatusChip variant="success" size="xs">Ready</StatusChip>}
+              </div>
+            </div>
+          ))}
+        </Card>
+
+        {msg && <div className="mb-4 p-3 rounded-lg bg-[var(--alert-bg)] text-[var(--alert-text)] text-sm">{msg}</div>}
+
+        <div className="flex flex-col sm:flex-row gap-3">
+          {!host && (
+            <Button variant={ready ? 'ghost' : 'primary'} className="flex-1" onClick={() => setReady(!ready)}>
+              {ready ? 'Unready' : 'Ready'}
+            </Button>
+          )}
+          {host && (
+            <>
+              <Button variant="primary" onClick={start} disabled={ps.length < 2 || m.haunters >= ps.length} className="flex-1">
+                Start Game
+              </Button>
+              <Button variant="ghost" onClick={cancel} className="flex-1">
+                Cancel
+              </Button>
+            </>
+          )}
+          {!host && (
+            <Button variant="danger" onClick={leave} className="flex-1">
+              Leave Game
+            </Button>
+          )}
+        </div>
       </main>
     </div>
   );

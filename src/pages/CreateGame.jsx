@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useUser } from '../App.jsx';
-import { cfg } from '../config';
-import { db, fs } from '../services/firebase';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { ref, get, set, onValue } from 'firebase/database';
-import { createRoom } from '../services/matchV2.js';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { Input } from '../components/ui/Input';
+import { Alert } from '../components/ui/Alert';
+import { db } from '../services/firebase';
+import { ref, get, set } from 'firebase/database';
+import { sha, rid } from '../services/gameplay';
 import { MapContainer, TileLayer, Circle, Marker, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import { MapPin } from 'lucide-react';
 
 L.Icon.Default.mergeOptions({
   iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
@@ -15,173 +18,302 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
 
+const Pick = ({ c, set }) => {
+  const setCenter = useMapEvents({
+    click: e => set(e.latlng)
+  });
+  return null;
+};
+
+const Fly = ({ c }) => {
+  const m = useMap();
+  useEffect(() => {
+    m.setView([c.lat, c.lng], m.getZoom() < 13 ? 14 : m.getZoom());
+  }, [c.lat, c.lng]);
+  return null;
+};
+
 export default function CreateGame() {
   const u = useUser();
   const navigate = useNavigate();
   const searchInput = useRef(null);
   const searchingRef = useRef(false);
-  const [c, setC] = useState({ lat: 20.59, lng: 78.96 });
-  const [f, setF] = useState({ name: '', radius: 500, duration: 30, haunters: 1, max: 8, pub: true, pass: '', shrinkMin: 5 });
-  const [m, setM] = useState('');
-  const [q, setQ] = useState('');
+  const [center, setCenter] = useState({ lat: 20.59, lng: 78.96 });
+  const [form, setForm] = useState({
+    name: '',
+    radius: 500,
+    duration: 30,
+    haunters: 1,
+    max: 8,
+    pub: true,
+    pass: '',
+    shrinkMin: 5,
+  });
+  const [error, setError] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [searching, setSearching] = useState(false);
-  const [avatar, setAvatar] = useState(null);
-
-  useEffect(() => {
-    if (!fs || !u) return;
-    getDoc(doc(fs, 'profiles', u.uid)).then(s => {
-      if (s.exists() && s.data().avatar) setAvatar(s.data().avatar);
-    }).catch(() => {});
-  }, [u]);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     navigator.geolocation?.getCurrentPosition(
-      p => setC({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      e => {
-        if (e.code === 1) setM('Location permission denied. Click the map to choose the centre.');
-        else if (e.code === 3) setM('GPS timed out. Click the map or use Search to set the centre.');
-        else setM('Location unavailable. Click the map or use Search to set the centre.');
+      pos => setCenter({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      err => {
+        if (err.code === 1) setError('Location permission denied. Click the map to choose the centre.');
+        else if (err.code === 3) setError('GPS timed out. Click the map or use Search to set the centre.');
+        else setError('Location unavailable. Click the map or use Search to set the centre.');
       },
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 }
     );
   }, []);
 
-  const k = (n, v) => setF(o => ({ ...o, [n]: v }));
+  const updateForm = (key, value) => setForm(prev => ({ ...prev, [key]: value }));
+
   const search = async () => {
-    if (!q.trim() || searchingRef.current) return;
+    if (!searchQuery.trim() || searchingRef.current) return;
     searchingRef.current = true;
-    setSearching(true); setM('');
+    setSearching(true);
+    setError('');
     try {
-      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q));
-      if (!r.ok) { setM(`Search HTTP error ${r.status}. Click the map instead.`); return; }
-      const j = await r.json();
-      j[0] ? setC({ lat: +j[0].lat, lng: +j[0].lon }) : setM('No result found for "' + q + '".');
-    } catch (err) { setM('Search request failed. Check connection or click the map.'); }
-    finally { searchingRef.current = false; setSearching(false); }
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(searchQuery)}`);
+      if (!response.ok) {
+        setError(`Search failed: ${response.status}. Click the map instead.`);
+        return;
+      }
+      const results = await response.json();
+      if (results[0]) {
+        setCenter({ lat: +results[0].lat, lng: +results[0].lon });
+      } else {
+        setError(`No results found for "${searchQuery}".`);
+      }
+    } catch (err) {
+      setError('Search request failed. Check connection or click the map.');
+    } finally {
+      searchingRef.current = false;
+      setSearching(false);
+    }
   };
 
-  const go = async e => {
-    e.preventDefault(); setM('');
-    if (f.name.trim().length < 3) return setM('Name must be 3+ characters.');
-    if (+f.haunters >= +f.max) return setM('Haunters must be fewer than max players.');
+  const runSearch = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    search();
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (form.name.trim().length < 3) return setError('Game name must be at least 3 characters.');
+    if (form.haunters >= form.max) return setError('Haunters must be fewer than max players.');
+
+    setLoading(true);
     try {
       let id;
       for (let i = 0; i < 8; i++) {
-        id = Array.from(crypto.getRandomValues(new Uint8Array(5)), b => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'.length]).join('');
-        if (!(await get(ref(db, `games/${id}/meta`))).exists()) break;
+        id = rid();
+        const exists = await get(ref(db, `games/${id}/meta`));
+        if (!exists.exists()) break;
         id = null;
       }
-      if (!id) return setM('Could not find a free ID, try again.');
-      const meta = { name: f.name.trim(), host: u.uid, radius: +f.radius, duration: +f.duration, haunters: +f.haunters, max: +f.max, pub: f.pub, shrinkMin: +f.shrinkMin, status: 'waiting', createdAt: Date.now() };
-      await createRoom(db, id, meta, c, u, avatar, f.pass);
+      if (!id) return setError('Could not generate a unique game ID. Please try again.');
+
+      const meta = {
+        name: form.name.trim(),
+        host: u.uid,
+        center: center,
+        radius: +form.radius,
+        duration: +form.duration,
+        haunters: +form.haunters,
+        max: +form.max,
+        pub: form.pub,
+        shrinkMin: +form.shrinkMin,
+        status: 'waiting',
+        createdAt: Date.now(),
+      };
+      if (form.pass) meta.passHash = await sha(form.pass + id);
+
+      await set(ref(db, `games/${id}/meta`), meta);
+      await set(ref(db, `games/${id}/config/center`), center);
+      if (form.pass) await set(ref(db, `games/${id}/passHash`), await sha(form.pass + id));
+      await set(ref(db, `games/${id}/players/${u.uid}`), { name: u.displayName || 'Host', ready: true, alive: true, health: 100 });
+      await set(ref(db, `users/${u.uid}/activeGameId`), id);
+      if (form.pub) await set(ref(db, `lobby/${id}`), { name: meta.name, host: u.uid, radius: meta.radius, max: meta.max, createdAt: meta.createdAt, open: true });
+
       navigate(`/game/${id}`);
-    } catch (x) { setM(x?.message || 'Error creating game'); }
+    } catch (err) {
+      setError(err.message || 'Failed to create game');
+    }
   };
 
-  const runSearch = e => { e.preventDefault(); e.stopPropagation(); search(); };
-  const submit = e => { if (document.activeElement === searchInput.current) { runSearch(e); return; } go(e); };
+  const runSearch = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    search();
+  };
+
+  const handleFormSubmit = (e) => {
+    if (document.activeElement === searchInput.current) {
+      runSearch(e);
+      return;
+    }
+    handleSubmit(e);
+  };
 
   return (
-    <form onSubmit={submit} className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      <nav className="border-b border-[var(--border)] bg-[var(--nav)] flex items-center justify-between px-4 py-3">
+    <div className="min-h-screen min-h-[100dvh] bg-[var(--bg-page)] text-[var(--fg-primary)]">
+      <nav className="border-b border-[var(--border-primary)] bg-[var(--panel)] flex items-center justify-between px-4 py-3">
         <div className="flex items-center gap-4">
           <h1 className="text-xl font-bold">HAUNTERS</h1>
         </div>
-        <Link className="btn ghost text-sm" to="/dashboard">← Back</Link>
+        <Link to="/dashboard" className="btn ghost text-sm">← Back</Link>
       </nav>
 
       <main className="p-4 md:p-6 max-w-2xl mx-auto">
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--text)] mb-6">Create Game</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-[var(--fg-primary)] mb-6">Create Game</h1>
 
-        <div className="flex gap-3 mb-6">
-          <input
-            ref={searchInput}
-            type="search"
-            enterKeyHint="search"
-            inputMode="search"
-            placeholder="Search place (Nominatim)"
-            value={q}
-            onChange={e => setQ(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' || e.keyCode === 13) runSearch(e); }}
-            onSearch={runSearch}
-            style={{ margin: 0, flex: 1 }}
-            className="rounded-md border border-[var(--input-border)] bg-[var(--panel-2)] px-4 py-3 text-[var(--text)] focus:outline-none focus:border-[var(--focus)] transition-colors"
-          />
-          <button type="button" className="btn ghost text-sm" onClick={runSearch} disabled={searching} style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
-            {searching ? 'Searching…' : 'Search'}
-          </button>
-        </div>
+        <form onSubmit={handleFormSubmit} className="space-y-6">
+          {/* Map Search & Center Picker */}
+          <Card variant="default" padding="lg">
+            <h3 className="text-lg font-bold mb-4">Game Center</h3>
+            <div className="flex gap-3 mb-4">
+              <input
+                ref={searchInput}
+                type="search"
+                enterKeyHint="search"
+                inputMode="search"
+                placeholder="Search place (Nominatim)"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.keyCode === 13) runSearch(e); }}
+                onSearch={runSearch}
+                style={{ margin: 0, flex: 1 }}
+                className="rounded-xl border-2 bg-[var(--panel-2)] px-4 py-3 text-[var(--fg-primary)] focus:outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)] transition-colors"
+              />
+              <Button variant="ghost" size="sm" onClick={runSearch} disabled={searching} style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+                {searching ? 'Searching…' : 'Search'}
+              </Button>
+            </div>
+            <div className="map mb-4" style={{ height: '300px', borderRadius: 'var(--radius-xl)', overflow: 'hidden' }}>
+              <MapContainer center={[center.lat, center.lng]} zoom={13} style={{ height: '100%', width: '100%' }}>
+                <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' />
+                <Pick set={setCenter} />
+                <Fly c={center} />
+                <Marker position={[center.lat, center.lng]} icon={L.icon({
+                  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
+                  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
+                  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+                  iconSize: [25, 41],
+                  iconAnchor: [12, 41],
+                  popupAnchor: [1, -34],
+                  shadowSize: [41, 41]
+                })} />
+                <Circle center={[center.lat, center.lng]} radius={+form.radius} pathOptions={{ color: 'var(--haunter)', weight: 3, fillOpacity: 0.1 }} />
+              </MapContainer>
+            </div>
+            <p className="text-sm text-[var(--fg-muted)] mb-4">Click the map to set the centre.</p>
+          </Card>
 
-        <div className="map mb-6">
-          <MapContainer center={[c.lat, c.lng]} zoom={5} style={{ height: '100%', borderRadius: 'var(--radius-lg)' }}>
-            <TileLayer url={cfg.tiles} attribution={cfg.attribution} />
-            <Marker position={[c.lat, c.lng]} />
-            <Circle center={[c.lat, c.lng]} radius={+f.radius} pathOptions={{ color: 'var(--haunter)' }} />
-          </MapContainer>
-        </div>
-        <p className="text-sm text-[var(--muted)] mb-4">Click the map to set the centre.</p>
+          {/* Game Settings */}
+          <Card variant="default" padding="lg">
+            <h3 className="text-lg font-bold mb-4">Game Settings</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+              <div>
+                <label className="block text-sm font-medium text-[var(--fg-muted)] mb-2">Game name</label>
+                <Input value={form.name} onChange={(e) => updateForm('name', e.target.value)} maxLength={30} placeholder="My Game" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-[var(--fg-muted)] mb-2">Radius</label>
+                <select value={form.radius} onChange={(e) => updateForm('radius', e.target.value)} className="w-full rounded-xl border-2 bg-[var(--panel-2)] px-4 py-3 text-[var(--fg-primary)] focus:outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)] transition-colors">
+                  {[100, 250, 500, 1000, 1500, 2000].map(r => <option key={r} value={r}>{r >= 1000 ? r / 1000 + ' km' : r + ' m'}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-[var(--fg-muted)] mb-2">Duration (min)</label>
+                <select value={form.duration} onChange={(e) => updateForm('duration', e.target.value)} className="w-full rounded-xl border-2 bg-[var(--panel-2)] px-4 py-3 text-[var(--fg-primary)] focus:outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)] transition-colors">
+                  {[15, 30, 45, 60].map(r => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-[var(--fg-muted)] mb-2">Shrink every (min)</label>
+                <Input type="number" min="1" max="30" value={form.shrinkMin} onChange={(e) => updateForm('shrinkMin', e.target.value)} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-[var(--fg-muted)] mb-2">Haunters</label>
+                <Input type="number" min="1" max="5" value={form.haunters} onChange={(e) => updateForm('haunters', e.target.value)} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-[var(--fg-muted)] mb-2">Max players</label>
+                <Input type="number" min="2" max="30" value={form.max} onChange={(e) => updateForm('max', e.target.value)} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-[var(--fg-muted)] mb-2">Visibility</label>
+                <select value={form.pub} onChange={(e) => updateForm('pub', e.target.value === 'true')} className="w-full rounded-xl border-2 bg-[var(--panel-2)] px-4 py-3 text-[var(--fg-primary)] focus:outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)] transition-colors">
+                  <option value="true">Public</option>
+                  <option value="false">Private</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-[var(--fg-muted)] mb-2">Password (optional)</label>
+                <Input value={form.pass} onChange={(e) => updateForm('pass', e.target.value)} placeholder="Leave empty for public" type={form.pub ? 'hidden' : 'password'} />
+              </div>
+            </div>
+          </Card>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-          <div>
-            <label className="block text-sm font-medium text-[var(--muted)] mb-2">Game name</label>
-            <input value={f.name} onChange={e => k('name', e.target.value)} maxLength={30}
-              className="rounded-md border border-[var(--input-border)] bg-[var(--panel-2)] px-4 py-3 text-[var(--text)] focus:outline-none focus:border-[var(--focus)] transition-colors"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-[var(--muted)] mb-2">Radius</label>
-            <select value={f.radius} onChange={e => k('radius', e.target.value)}
-              className="rounded-md border border-[var(--input-border)] bg-[var(--panel-2)] px-4 py-3 text-[var(--text)] focus:outline-none focus:border-[var(--focus)] transition-colors"
-            >
-              {[100, 250, 500, 1000, 1500, 2000].map(r => <option key={r} value={r}>{r >= 1000 ? r / 1000 + ' km' : r + ' m'}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-[var(--muted)] mb-2">Duration (min)</label>
-            <select value={f.duration} onChange={e => k('duration', e.target.value)}
-              className="rounded-md border border-[var(--input-border)] bg-[var(--panel-2)] px-4 py-3 text-[var(--text)] focus:outline-none focus:border-[var(--focus)] transition-colors"
-            >
-              {[15, 30, 45, 60].map(r => <option key={r} value={r}>{r}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-[var(--muted)] mb-2">Shrink every (min)</label>
-            <input type="number" min="1" max="30" value={f.shrinkMin} onChange={e => k('shrinkMin', e.target.value)}
-              className="rounded-md border border-[var(--input-border)] bg-[var(--panel-2)] px-4 py-3 text-[var(--text)] focus:outline-none focus:border-[var(--focus)] transition-colors"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-[var(--muted)] mb-2">Haunters</label>
-            <input type="number" min="1" max="5" value={f.haunters} onChange={e => k('haunters', e.target.value)}
-              className="rounded-md border border-[var(--input-border)] bg-[var(--panel-2)] px-4 py-3 text-[var(--text)] focus:outline-none focus:border-[var(--focus)] transition-colors"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-[var(--muted)] mb-2">Max players</label>
-            <input type="number" min="2" max="30" value={f.max} onChange={e => k('max', e.target.value)}
-              className="rounded-md border border-[var(--input-border)] bg-[var(--panel-2)] px-4 py-3 text-[var(--text)] focus:outline-none focus:border-[var(--focus)] transition-colors"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-[var(--muted)] mb-2">Visibility</label>
-            <select value={f.pub} onChange={e => k('pub', e.target.value === 'true')}
-              className="rounded-md border border-[var(--input-border)] bg-[var(--panel-2)] px-4 py-3 text-[var(--text)] focus:outline-none focus:border-[var(--focus)] transition-colors"
-            >
-              <option value="true">Public</option>
-              <option value="false">Private</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-[var(--muted)] mb-2">Private room password</label>
-            <input type="password" disabled={f.pub} required={!f.pub} value={f.pass} onChange={e => k('pass', e.target.value)}
-              className="rounded-md border border-[var(--input-border)] bg-[var(--panel-2)] px-4 py-3 text-[var(--text)] focus:outline-none focus:border-[var(--focus)] transition-colors"
-            />
-          </div>
-        </div>
-
-        {m && <div className="alert alert-error mb-4"><p>{m}</p></div>}
-        <button type="button" className="btn-primary w-full" onClick={go}>Generate Game ID</button>
+          {error && <Alert variant="error">{error}</Alert>}
+          <Button type="submit" variant="primary" className="w-full py-3" loading={loading} disabled={loading}>
+            {loading ? 'Creating…' : 'Generate Game ID'}
+          </Button>
+        </form>
       </main>
-    </form>
+    </div>
   );
 }
+
+function Pick({ c, set }) {
+  const setCenter = useMapEvents({
+    click: e => set(e.latlng)
+  });
+  return null;
+}
+
+function Fly({ c }) {
+  const m = useMap();
+  useEffect(() => {
+    m.setView([c.lat, c.lng], m.getZoom() < 13 ? 14 : m.getZoom());
+  }, [c.lat, c.lng]);
+  return null;
+}
+
+const updateForm = (key, value) => setForm(prev => ({ ...prev, [key]: value }));
+
+const search = async () => {
+  if (!searchQuery.trim() || searchingRef.current) return;
+  searchingRef.current = true;
+  setSearching(true);
+  setError('');
+  try {
+    const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(searchQuery)}`);
+    if (!response.ok) {
+      setError(`Search failed: ${response.status}. Click the map instead.`);
+      return;
+    }
+    const results = await response.json();
+    if (results[0]) {
+      setCenter({ lat: +results[0].lat, lng: +results[0].lon });
+    } else {
+      setError(`No results found for "${searchQuery}".`);
+    }
+  } catch (err) {
+    setError('Search request failed. Check connection or click the map.');
+  } finally {
+    searchingRef.current = false;
+    setSearching(false);
+  }
+};
+
+const runSearch = (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  search();
+};
+
+export default CreateGame;
