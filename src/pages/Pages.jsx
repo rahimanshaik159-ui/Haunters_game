@@ -1,12 +1,13 @@
+import {createRoom,joinRoom,observeMatch} from '../services/matchV2.js';
 import {useEffect,useRef,useState} from 'react';import {Link,useNavigate,useSearchParams} from 'react-router-dom';
 import {createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,updateProfile,deleteUser} from 'firebase/auth';
-import {ref,get,set,onValue,query,limitToLast} from 'firebase/database';
+import {ref,get,remove,onValue,query,limitToLast} from 'firebase/database';
 import {doc,setDoc,collection,query as fq,orderBy,limit,getDocs,getDoc} from 'firebase/firestore';
 import {MapContainer,TileLayer,Circle,Marker,useMapEvents,useMap} from 'react-leaflet';
 import L from 'leaflet';import {auth,db,fs} from '../services/firebase';import {useUser} from '../App.jsx';
-import {rid,sha,elapsed} from '../services/gameplay';import {cfg} from '../config';import Ad from '../components/Ad.jsx';import PowerUpsGuide from '../components/PowerUpsGuide.jsx';
+import {rid,elapsed} from '../services/gameplay';import {cfg} from '../config';import Ad from '../components/Ad.jsx';import PowerUpsGuide from '../components/PowerUpsGuide.jsx';
 L.Icon.Default.mergeOptions({iconUrl:'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',iconRetinaUrl:'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',shadowUrl:'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png'});
-const err=e=>(e?.code||e?.message||String(e)).replace('auth/','').replace(/-/g,' ');
+const err=e=>(e?.message||e?.code||String(e)).replace('auth/','').replace(/-/g,' ');
 const PLAYER_NAME_MIN=3,PLAYER_NAME_MAX=20;
 const normalizePlayerName=value=>String(value??'').trim();
 const validatePlayerName=value=>{
@@ -57,11 +58,12 @@ export function Login(){const nv=useNavigate(),u=useUser();const [reg,setReg]=us
   {m&&<p className="err">{m}</p>}<button className="btn" style={{width:'100%'}}>{reg?'Register':'Login'}</button>
   <p className="c"><a href="#" onClick={e=>{e.preventDefault();setReg(!reg);}}>{reg?'Have an account? Login':'New? Register'}</a>{!reg&&<> · <a href="#" onClick={e=>{e.preventDefault();reset();}}>Forgot password</a></>}</p></form>;}
 const firebaseError=(e,path)=>{const code=String(e?.code||'').toUpperCase();if(import.meta.env.DEV)console.warn('[Return to Game] Firebase read failed',{path,code:code||'UNKNOWN',message:e?.message||'No error message',authenticated:Boolean(auth?.currentUser)});if(code.includes('PERMISSION_DENIED'))return `Firebase permission denied for ${path}. Confirm the deployed Realtime Database rules allow the signed-in user to read this scoped path.`;if(code.includes('NETWORK')||code.includes('UNAVAILABLE')||code.includes('DISCONNECTED'))return 'Unable to reach Firebase. Check your connection and try again.';return `Could not check your game membership: ${e?.message||code||'unknown Firebase error'}`;};
-export function Dashboard(){const u=useUser();const nv=useNavigate();const [g,setG]=useState([]);const [active,setActive]=useState({loading:true,game:null,message:''});const [returning,setReturning]=useState(false);
+export function Dashboard(){const u=useUser();const nv=useNavigate();const [g,setG]=useState([]);const [active,setActive]=useState({loading:true,game:null,message:''});const [returning,setReturning]=useState(false);const [avatar,setAvatar]=useState(null);
  useEffect(()=>{const stop=onValue(query(ref(db,'lobby'),limitToLast(30)),s=>{const v=s.val()||{};setG(Object.entries(v).filter(([,x])=>Date.now()-x.createdAt<3*3600e3&&x.open).map(([id,x])=>({id,...x})));});return stop;},[]);
+ useEffect(()=>{if(!fs||!u)return;getDoc(doc(fs,'profiles',u.uid)).then(s=>{if(s.exists()&&s.data().avatar)setAvatar(s.data().avatar);}).catch(()=>{});},[u]);
  useEffect(()=>{let gameStop=()=>{};if(!auth?.currentUser||auth.currentUser.uid!==u.uid){setActive({loading:false,game:null,message:'Your session is no longer signed in.'});return()=>{};}const activePath=`users/${u.uid}/activeGameId`,activeRef=ref(db,activePath);const stop=onValue(activeRef,snap=>{
    gameStop();gameStop=()=>{};const id=snap.val();if(!id){setActive({loading:false,game:null,message:''});return;}
-   gameStop=onValue(ref(db,`games/${id}`),gameSnap=>{const game=gameSnap.val(),meta=game?.meta,me=game?.players?.[u.uid];if(!meta||!me){remove(activeRef).catch(e=>{if(import.meta.env.DEV)console.warn('[Return to Game] stale pointer cleanup failed',{path:activePath,code:e?.code||'UNKNOWN'});});setActive({loading:false,game:null,message:meta?'You are no longer a member of this game.':'This game is no longer available.'});return;}
+   gameStop=observeMatch(db,id,u.uid,game=>{const meta=game?.meta,me=game?.players?.[u.uid];if(!meta||!me){remove(activeRef).catch(e=>{if(import.meta.env.DEV)console.warn('[Return to Game] stale pointer cleanup failed',{path:activePath,code:e?.code||'UNKNOWN'});});setActive({loading:false,game:null,message:meta?'You are no longer a member of this game.':'This game is no longer available.'});return;}
     const now=Date.now(),expired=meta.status==='playing'&&Number.isFinite(meta.startedAt)&&Number.isFinite(meta.duration)&&elapsed(meta,now)>=meta.duration*60,staleWaiting=meta.status==='waiting'&&Number.isFinite(meta.createdAt)&&now-meta.createdAt>6*3600e3;
     if((meta.status!=='waiting'&&meta.status!=='playing')||expired||staleWaiting){remove(activeRef).catch(e=>{if(import.meta.env.DEV)console.warn('[Return to Game] completed pointer cleanup failed',{path:activePath,code:e?.code||'UNKNOWN'});});setActive({loading:false,game:null,message:'This game has ended.'});return;}
     setActive({loading:false,game:{id,meta,player:me},message:me.alive===false?'You were eliminated — spectating remains available from the game link.':''});
@@ -87,7 +89,8 @@ export function Dashboard(){const u=useUser();const nv=useNavigate();const [g,se
   <div className="grid">{g.map(x=><div className="card" key={x.id}><b>{x.name}</b><br/>{x.radius} m · max {x.max}<br/><Link className="btn sm g" to={'/join?code='+x.id}>Join {x.id}</Link></div>)}</div></>;}
 function Pick({c,set}){useMapEvents({click:e=>set({lat:e.latlng.lat,lng:e.latlng.lng})});return null;}
 function Fly({c}){const m=useMap();useEffect(()=>{m.setView([c.lat,c.lng],m.getZoom()<13?14:m.getZoom());},[c.lat,c.lng]);return null;}
-export function Create(){const u=useUser(),nv=useNavigate(),searchInput=useRef(null),searchingRef=useRef(false);const [c,setC]=useState({lat:20.59,lng:78.96});const [f,setF]=useState({name:'',radius:500,duration:30,haunters:1,max:8,pub:true,pass:'',shrinkMin:5});const [m,setM]=useState(''),[q,setQ]=useState(''),[searching,setSearching]=useState(false);
+export function Create(){const u=useUser(),nv=useNavigate(),searchInput=useRef(null),searchingRef=useRef(false);const [c,setC]=useState({lat:20.59,lng:78.96});const [f,setF]=useState({name:'',radius:500,duration:30,haunters:1,max:8,pub:true,pass:'',shrinkMin:5});const [m,setM]=useState(''),[q,setQ]=useState(''),[searching,setSearching]=useState(false);const [avatar,setAvatar]=useState(null);
+ useEffect(()=>{if(!fs||!u)return;getDoc(doc(fs,'profiles',u.uid)).then(s=>{if(s.exists()&&s.data().avatar)setAvatar(s.data().avatar);}).catch(()=>{});},[u]);
  useEffect(()=>{
   navigator.geolocation?.getCurrentPosition(
    p=>setC({lat:p.coords.latitude,lng:p.coords.longitude}),
@@ -119,14 +122,11 @@ export function Create(){const u=useUser(),nv=useNavigate(),searchInput=useRef(n
  };
  const go=async e=>{e.preventDefault();setM('');
   if(f.name.trim().length<3)return setM('Name must be 3+ characters.');
-  if(f.haunters>=f.max)return setM('Haunters must be fewer than max players.');
+  if(+f.haunters>=+f.max)return setM('Haunters must be fewer than max players.');
   try{let id;for(let i=0;i<8;i++){id=rid();if(!(await get(ref(db,`games/${id}/meta`))).exists())break;id=null;}
    if(!id)return setM('Could not find a free ID, try again.');
-   const meta={name:f.name.trim(),host:u.uid,center:c,radius:+f.radius,duration:+f.duration,haunters:+f.haunters,max:+f.max,pub:f.pub,shrinkMin:+f.shrinkMin,status:'waiting',createdAt:Date.now(),pass:f.pass?await sha(f.pass+id):''};
-   await set(ref(db,`games/${id}/meta`),meta);
-   await set(ref(db,`games/${id}/players/${u.uid}`),{name:u.displayName||'Host',ready:true,alive:true,health:100});
-   await set(ref(db,`users/${u.uid}/activeGameId`),id);
-   if(f.pub)await set(ref(db,`lobby/${id}`),{name:meta.name,host:u.uid,radius:meta.radius,max:meta.max,createdAt:meta.createdAt,open:true});
+   const meta={name:f.name.trim(),host:u.uid,radius:+f.radius,duration:+f.duration,haunters:+f.haunters,max:+f.max,pub:f.pub,shrinkMin:+f.shrinkMin,status:'waiting',createdAt:Date.now()};
+   await createRoom(db,id,meta,c,u,avatar,f.pass);
    nv('/game/'+id);}catch(x){setM(err(x));}};
  const runSearch=e=>{e.preventDefault();e.stopPropagation();console.debug('[HAUNTERS] map search Enter/click event');search();};
  const submit=e=>{if(document.activeElement===searchInput.current){runSearch(e);return;}go(e);};
@@ -145,18 +145,14 @@ export function Create(){const u=useUser(),nv=useNavigate(),searchInput=useRef(n
   <label>Haunters<input type="number" min="1" max="5" value={f.haunters} onChange={e=>k('haunters',e.target.value)}/></label>
   <label>Max players<input type="number" min="2" max="30" value={f.max} onChange={e=>k('max',e.target.value)}/></label>
   <label>Visibility<select value={f.pub} onChange={e=>k('pub',e.target.value==='true')}><option value="true">Public</option><option value="false">Private</option></select></label>
-  <label>Password (optional)<input value={f.pass} onChange={e=>k('pass',e.target.value)}/></label></div>
+  {!f.pub&&<label>Private room password<input type="password" autoComplete="new-password" required value={f.pass} onChange={e=>k('pass',e.target.value)}/></label>}</div>
   {m&&<p className="err">{m}</p>}<button className="btn g">Generate Game ID</button></form>;}
-export function Join(){const u=useUser(),nv=useNavigate(),[sp]=useSearchParams();const [code,setCode]=useState((sp.get('code')||'').toUpperCase()),[pw,setPw]=useState(''),[m,setM]=useState('');
+export function Join(){const u=useUser(),nv=useNavigate(),[sp]=useSearchParams();const [code,setCode]=useState((sp.get('code')||'').toUpperCase()),[pw,setPw]=useState(''),[m,setM]=useState('');const [avatar,setAvatar]=useState(null);useEffect(()=>{if(!fs||!u)return;getDoc(doc(fs,'profiles',u.uid)).then(s=>{if(s.exists()&&s.data().avatar)setAvatar(s.data().avatar);}).catch(()=>{});},[u]);
  const go=async e=>{e.preventDefault();setM('');const id=code.trim().toUpperCase();
-  try{const s=await get(ref(db,`games/${id}/meta`));if(!s.exists())return setM('Game not found.');const meta=s.val();
-   if(meta.status!=='waiting')return setM('This game has already started or ended.');
-   if(Date.now()-meta.createdAt>6*3600e3)return setM('This game has expired.');
-   if(meta.pass&&meta.pass!==await sha(pw+id))return setM('Wrong password.');
-   await set(ref(db,`games/${id}/players/${u.uid}`),{name:u.displayName||'Player',ready:false,alive:true,health:100});await set(ref(db,`users/${u.uid}/activeGameId`),id);nv('/game/'+id);}catch(x){setM(err(x));}};
+  try{await joinRoom(db,id,u,avatar,pw);nv('/game/'+id);}catch(x){setM(err(x));}};
  return <form className="card" onSubmit={go} style={{maxWidth:420,margin:'20px auto'}}><h2>Join Game</h2><label>Game ID</label>
   <input value={code} onChange={e=>setCode(e.target.value.toUpperCase())} maxLength={5} placeholder="HN7K3" required/>
-  <label>Password (if private)</label><input value={pw} onChange={e=>setPw(e.target.value)}/>{m&&<p className="err">{m}</p>}<button className="btn g">Join</button></form>;}
+  <label>Password (if private)</label><input type="password" autoComplete="off" value={pw} onChange={e=>setPw(e.target.value)}/>{m&&<p className="err">{m}</p>}<button className="btn g">Join</button></form>;}
 export function Leaderboard(){const [r,setR]=useState(null),[m,setM]=useState('');
  useEffect(()=>{if(!fs)return setR([]);
   getDocs(fq(collection(fs,'profiles'),orderBy('xp','desc'),limit(20)))
@@ -165,7 +161,7 @@ export function Leaderboard(){const [r,setR]=useState(null),[m,setM]=useState(''
  },[]);
  return <><h1>Leaderboard</h1>{r===null?<p>Loading…</p>:m?<p className="err" role="alert">Unable to load the leaderboard: {m}</p>:!r.length?<p>No ranked players yet.</p>:<table className="leaderboard-table"><tbody><tr><th>#</th><th>Player</th><th>XP</th><th>Games</th><th>Wins</th></tr>
   {r.map((p,i)=><tr key={p.uid}><td>{i+1}</td><td title={p.displayName}>{p.displayName}</td><td>{p.xp??0}</td><td>{p.games??0}</td><td>{p.wins??0}</td></tr>)}</tbody></table>}<Ad/></>;}
-export function Account(){const u=useUser(),[profile,setProfile]=useState(null),[playerName,setPlayerName]=useState(''),[editing,setEditing]=useState(false),[saving,setSaving]=useState(false),[m,setM]=useState(''),[ok,setOk]=useState('');
+export function Account(){const nv=useNavigate(),u=useUser(),[profile,setProfile]=useState(null),[playerName,setPlayerName]=useState(''),[editing,setEditing]=useState(false),[saving,setSaving]=useState(false),[m,setM]=useState(''),[ok,setOk]=useState('');
  useEffect(()=>{let active=true;if(!fs)return;
   getDoc(doc(fs,'profiles',u.uid)).then(s=>{if(!active)return;const data=s.exists()?s.data():{};setProfile(data);setPlayerName(normalizePlayerName(data.playerName||data.name));})
    .catch(x=>{if(active)setM(`Unable to load your profile: ${err(x)}`);});
@@ -176,7 +172,18 @@ export function Account(){const u=useUser(),[profile,setProfile]=useState(null),
   catch(x){setM(err(x));}finally{setSaving(false);}
  };
  const cancel=()=>{setPlayerName(normalizePlayerName(profile?.playerName||profile?.name));setEditing(false);setM('');};
- return <div className="card"><h1>Account</h1><p>{u.email}</p><section aria-labelledby="player-name-heading"><h2 id="player-name-heading">Player Name</h2>
+ const avatar = profile?.avatar || null;
+ const avatarBlock = avatar ? (
+   <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:8}}>
+     <div style={{fontSize:12,color:'var(--muted)'}}>Skin {avatar.skin ?? 0} · Hair {avatar.hair ?? 0} · Shirt {avatar.shirt ?? 0} · Pants {avatar.pants ?? 0} · Shoes {avatar.shoes ?? 0}</div>
+     <Link className="btn sm g" to="/avatar">Edit Avatar</Link>
+   </div>
+ ) : (
+   <button className="btn sm g" onClick={()=>nv('/avatar')}>Create Avatar</button>
+ );
+ return <div className="card"><h1>Account</h1><p>{u.email}</p>
+  <section style={{marginTop:16}}>{avatarBlock}</section>
+  <section aria-labelledby="player-name-heading"><h2 id="player-name-heading">Player Name</h2>
   {editing?<><label htmlFor="profile-player-name">Player Name</label><input id="profile-player-name" value={playerName} onChange={e=>setPlayerName(e.target.value)} minLength={PLAYER_NAME_MIN} maxLength={PLAYER_NAME_MAX} placeholder="Enter your player name" autoFocus/><div><button type="button" className="btn g" onClick={save} disabled={saving}>{saving?'Saving…':'Save'}</button>{' '}<button type="button" className="btn ghost" onClick={cancel} disabled={saving}>Cancel</button></div></>:<><p className="profile-player-name">{normalizePlayerName(profile?.playerName||profile?.name)||'Unknown Player'}</p><button type="button" className="btn ghost" onClick={()=>{setM('');setOk('');setEditing(true);}}>Edit</button></>}
   {m&&<p className="err" role="alert">{m}</p>}{ok&&<p className="ok" role="status">{ok}</p>}</section>
   <button className="btn ghost" onClick={()=>sendPasswordResetEmail(auth,u.email)}>Send password reset</button>

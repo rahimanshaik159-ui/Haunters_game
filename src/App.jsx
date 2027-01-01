@@ -4,6 +4,7 @@ import {onAuthStateChanged,signOut} from 'firebase/auth';
 import {auth,configured} from './services/firebase';
 import {cfg} from './config';import Ad from './components/Ad.jsx';
 import {Home,Info,NotFound,Login,Dashboard,Create,Join,Leaderboard,Account} from './pages/Pages.jsx';
+const AvatarStudio = lazy(()=>import('./pages/AvatarStudio.jsx'));
 const Room=lazy(()=>import('./pages/Room.jsx'));
 const Ctx=createContext(null);export const useUser=()=>useContext(Ctx);
 const ThemeCtx=createContext(null);export const useTheme=()=>useContext(ThemeCtx);
@@ -25,11 +26,12 @@ export default function App(){
    <nav className={menu?'open':''}>{nav.map(([p,t])=><NavLink key={p} to={p} end>{t}</NavLink>)}<div className="mobile-menu-account">{user?<><Link className="mobile-menu-action" to="/dashboard">Dashboard</Link><Link className="mobile-menu-action" to="/account">Profile</Link><button className="mobile-menu-action" onClick={()=>{setMenu(false);signOut(auth);}}>Logout</button></>:<Link className="mobile-menu-action login" to="/login">Login</Link>}</div></nav>
    <div className="nav-actions"><ThemeToggle/>{user?<><Link className="btn sm" to="/dashboard">Play Now</Link> <Link className="btn sm ghost" to="/account">Profile</Link> <button className="btn sm ghost" onClick={()=>signOut(auth)}>Logout</button></>:<Link className="btn sm ghost" to="/login">Login</Link>}</div>
    <div className={`mobile-nav-tools${menu?' open':''}`}><ThemeToggle mobile/></div></header>
-  {!configured&&<div className="warn">Firebase is not configured. Copy .env.example to .env and fill in your Firebase web config.</div>}
+ {!configured&&<div className="warn">Firebase is not configured. Copy .env.example to .env and fill in your Firebase web config.</div>}
   <main className={inGame?'game-main':''}><Suspense fallback={<p className="c">Loading…</p>}><Routes>
-   <Route path="/" element={<Home/>}/><Route path="/login" element={<Login/>}/>
+   <Route path="/" element={<Home/>}/>
+   <Route path="/login" element={<Login/>}/>
    <Route path="/dashboard" element={<Guard><Dashboard/></Guard>}/><Route path="/create" element={<Guard><Create/></Guard>}/>
-   <Route path="/join" element={<Guard><Join/></Guard>}/><Route path="/account" element={<Guard><Account/></Guard>}/>
+   <Route path="/join" element={<Guard><Join/></Guard>}/><Route path="/account" element={<Guard><Account/></Guard>}/><Route path="/avatar" element={<Guard><AvatarStudio/></Guard>}/>
    <Route path="/game/:id" element={<Guard><Room/></Guard>}/><Route path="/leaderboard" element={<Leaderboard/>}/>
    {['about','how-to-play','features','contact','privacy','terms','disclaimer','cookies','guidelines','faq','report'].map(p=><Route key={p} path={'/'+p} element={<Info slug={p}/>}/>)}
    <Route path="*" element={<NotFound/>}/></Routes></Suspense></main>
