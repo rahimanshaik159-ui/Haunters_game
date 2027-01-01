@@ -4,11 +4,12 @@ import {onAuthStateChanged,signOut} from 'firebase/auth';
 import {auth,configured} from './services/firebase';
 import {cfg} from './config';import Ad from './components/Ad.jsx';
 import {Info,NotFound,Login,Dashboard,Create,Join,Leaderboard,Account} from './pages/Pages.jsx';
+import Landing from './pages/Landing.jsx';
 const AvatarStudio = lazy(()=>import('./pages/AvatarStudio.jsx'));
 const Room=lazy(()=>import('./pages/Room.jsx'));
 const Ctx=createContext(null);export const useUser=()=>useContext(Ctx);
 const ThemeCtx=createContext(null);export const useTheme=()=>useContext(ThemeCtx);
-const nav=[['/home','Home'],['/how-to-play','How to Play'],['/features','Features'],['/leaderboard','Leaderboard'],['/faq','FAQ'],['/contact','Contact']];
+const nav=[['/how-to-play','How to Play'],['/features','Features'],['/leaderboard','Leaderboard'],['/faq','FAQ'],['/contact','Contact']];
 const getInitialTheme=()=>{try{const saved=localStorage.getItem('haunters-theme');if(saved==='light'||saved==='dark')return saved;}catch{}return window.matchMedia?.('(prefers-color-scheme: light)').matches?'light':'dark';};
 function ThemeIcon({theme}){return theme==='dark'?<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.7 15.1A8.4 8.4 0 0 1 8.9 3.3 8.5 8.5 0 1 0 20.7 15.1Z"/></svg>:<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>;}
 function Guard({children}){const u=useUser();if(u===undefined)return <p className="c">Loading…</p>;return u?children:<Navigate to="/login" replace/>;}
@@ -28,7 +29,7 @@ export default function App(){
    <div className={`mobile-nav-tools${menu?' open':''}`}><ThemeToggle mobile/></div></header>
  {!configured&&<div className="warn">Firebase is not configured. Copy .env.example to .env and fill in your Firebase web config.</div>}
   <main className={inGame?'game-main':''}><Suspense fallback={<p className="c">Loading…</p>}><Routes>
-   <Route path="/home" element={<Home/>}/>
+   <Route path="/home" element={<Landing/>}/>
    <Route path="/login" element={<Login/>}/>
    <Route path="/dashboard" element={<Guard><Dashboard/></Guard>}/><Route path="/create" element={<Guard><Create/></Guard>}/>
    <Route path="/join" element={<Guard><Join/></Guard>}/><Route path="/account" element={<Guard><Account/></Guard>}/><Route path="/avatar" element={<Guard><AvatarStudio/></Guard>}/>
