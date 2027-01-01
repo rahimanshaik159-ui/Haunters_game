@@ -29,13 +29,14 @@ export default function App(){
    <div className={`mobile-nav-tools${menu?' open':''}`}><ThemeToggle mobile/></div></header>
  {!configured&&<div className="warn">Firebase is not configured. Copy .env.example to .env and fill in your Firebase web config.</div>}
   <main className={inGame?'game-main':''}><Suspense fallback={<p className="c">Loading…</p>}><Routes>
-   <Route path="/home" element={<Landing/>}/>
+   <Route path="/" element={<Landing/>}/>
+   <Route path="/home" element={<Navigate to="/" replace/>}/>
    <Route path="/login" element={<Login/>}/>
    <Route path="/dashboard" element={<Guard><Dashboard/></Guard>}/><Route path="/create" element={<Guard><Create/></Guard>}/>
    <Route path="/join" element={<Guard><Join/></Guard>}/><Route path="/account" element={<Guard><Account/></Guard>}/><Route path="/avatar" element={<Guard><AvatarStudio/></Guard>}/>
    <Route path="/game/:id" element={<Guard><Room/></Guard>}/><Route path="/leaderboard" element={<Leaderboard/>}/>
    {['about','how-to-play','features','contact','privacy','terms','disclaimer','cookies','guidelines','faq','report'].map(p=><Route key={p} path={'/'+p} element={<Info slug={p}/>}/>)}
    <Route path="*" element={<NotFound/>}/></Routes></Suspense></main>
-  {!inGame&&<footer><div className="footer-inner"><div><Link to="/" className="logo">HAUNTERS</Link><p>HUNT OR SURVIVE<br/><span>Real-world multiplayer survival.</span></p></div><div><h3>Quick Links</h3><div className="fl">{[['/home','Home'],['/how-to-play','How to Play'],['/features','Features'],['/leaderboard','Leaderboard'],['/contact','Contact']].map(([p,t])=><Link key={p} to={p}>{t}</Link>)}</div></div><div><h3>Support</h3><div className="fl">{[['/privacy','Privacy Policy'],['/terms','Terms of Service'],['/disclaimer','Disclaimer'],['/faq','FAQ']].map(([p,t])=><Link key={p} to={p}>{t}</Link>)}</div></div><div><h3>Follow Us</h3><div className="socials"><a href="https://instagram.com" aria-label="Instagram">◎</a><a href="https://youtube.com" aria-label="YouTube">▶</a><a href="https://x.com" aria-label="X">𝕏</a></div></div></div><Ad/>
+  {!inGame&&<footer><div className="footer-inner"><div><Link to="/" className="logo">HAUNTERS</Link><p>HUNT OR SURVIVE<br/><span>Real-world multiplayer survival.</span></p></div><div><h3>Quick Links</h3><div className="fl">{[['/','Home'],['/how-to-play','How to Play'],['/features','Features'],['/leaderboard','Leaderboard'],['/contact','Contact']].map(([p,t])=><Link key={p} to={p}>{t}</Link>)}</div></div><div><h3>Support</h3><div className="fl">{[['/privacy','Privacy Policy'],['/terms','Terms of Service'],['/disclaimer','Disclaimer'],['/faq','FAQ']].map(([p,t])=><Link key={p} to={p}>{t}</Link>)}</div></div><div><h3>Follow Us</h3><div className="socials"><a href="https://instagram.com" aria-label="Instagram">◎</a><a href="https://youtube.com" aria-label="YouTube">▶</a><a href="https://x.com" aria-label="X">𝕏</a></div></div></div><Ad/>
    <p>© {new Date().getFullYear()} HAUNTERS. All rights reserved. · Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</p></footer>}
  </Ctx.Provider></ThemeCtx.Provider>;}
