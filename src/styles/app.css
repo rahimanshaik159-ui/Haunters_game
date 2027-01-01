@@ -1,4 +1,6 @@
-:root{--bg:#07101b;--surface:#121829;--surface-2:#0d1322;--nav:#07121d;--footer:#07121d;--border:#203447;--text:#e8ecf5;--muted:#a8b4c2;--red:#ff2d4a;--cy:#22d3ee;--gr:#22c55e;--input-border:#26304f;--alert-bg:#3a0f18;--alert-text:#ffb4c0;--ad-bg:#151c30;--ad-border:#33406a;--bar-bg:#222a44;--public-text:#dbe5ed;--public-muted:#a8b6c2;--shadow:rgba(0,0,0,.2);--tx:var(--text);--card:var(--surface);--mu:var(--muted)}
+@import url('./tokens.css');
+
+:root{--bg:#090d14;--surface:#141c28;--surface-2:#0f1622;--nav:#090d14;--footer:#090d14;--border:#1e2a3a;--text:#f1f5f9;--muted:#94a3b8;--red:#ff304f;--cy:#00d9ff;--gr:#22c55e;--input-border:#26304f;--alert-bg:#2a0f14;--alert-text:#ffb4c0;--ad-bg:#151c30;--ad-border:#33406a;--bar-bg:#141c28;--public-text:#f1f5f9;--public-muted:#94a3b8;--shadow:rgba(0,0,0,.35);--tx:var(--text);--card:var(--panel);--mu:var(--muted)}
 :root[data-theme=light]{--bg:#eef3f7;--surface:#fff;--surface-2:#f5f8fa;--nav:#fff;--footer:#102333;--border:#ccd8e1;--text:#152431;--muted:#536675;--red:#d9233f;--cy:#087f9a;--gr:#148a4b;--input-border:#b9c9d4;--alert-bg:#fff0f2;--alert-text:#9a1d32;--ad-bg:#e5edf5;--ad-border:#bdcfdb;--bar-bg:#cbd7df;--public-text:#152431;--public-muted:#4d5d6b;--shadow:rgba(19,43,61,.12);--tx:var(--text);--card:var(--surface);--mu:var(--muted)}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif;overflow-x:hidden}
 a{color:var(--cy)}main{max-width:1000px;margin:0 auto;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
@@ -160,3 +162,31 @@ th{color:var(--cy);font-size:13px}td{font-size:14px}
   .game-main .hud>.card{padding:8px}
 }
 .kill-panel{border-color:var(--red);max-width:560px}.kill-targets{display:flex;flex-wrap:wrap;gap:8px}.kill-targets button{background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:9px 12px;cursor:pointer}.kill-targets button.selected{border-color:var(--red);box-shadow:0 0 0 2px color-mix(in srgb,var(--red) 30%,transparent)}.kill-button{position:relative;display:block;width:100%;min-height:56px;overflow:hidden;border:0;border-radius:12px;background:var(--red);color:#fff;font-size:20px;font-weight:900;letter-spacing:2px;cursor:pointer;touch-action:none;user-select:none;text-decoration:none}.kill-button:disabled{opacity:.55;cursor:not-allowed}.kill-progress{position:absolute;inset:0;background:#fff3;transform-origin:left;transition:transform 50ms linear;pointer-events:none}.kill-feedback,.gps-note{font-size:13px;color:var(--muted)}.spectator{max-width:900px;margin:0 auto}.spectator h1{color:var(--red)}.spectator-map{height:min(60vh,520px)}.spectator-list{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.spectator-list h3{width:100%;margin:0}.spectator-list span{padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2)}
+
+/* Avatar Studio */
+.avatar-studio{max-width:900px;margin:0 auto}
+.avatar-stage{width:100%;height:360px;border-radius:12px;overflow:hidden;background:radial-gradient(circle at 50% 30%,#1a2a3a,#07101b)}
+.avatar-stage canvas{width:100%;height:100%;display:block}
+.avatar-options{display:grid;gap:4px}
+.avatar-option label{font-size:13px;font-weight:700;display:block;margin-bottom:4px}
+.avatar-swatches{display:flex;gap:6px;flex-wrap:wrap}
+.avatar-swatches button{width:26px;height:26px;border-radius:13px;border:1px solid #444;cursor:pointer;padding:0}
+.avatar-swatches button.on{border:2px solid var(--cy)}
+.avatar-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+@media(max-width:720px){.avatar-stage{height:280px}}
+
+/* Avatar map markers */
+.avatar-portrait img{width:100%;height:100%;object-fit:cover;display:block}
+.avatar-portrait.eliminated{opacity:.35;filter:grayscale(1)}
+.avatar-marker{background:none;border:0}
+
+/* Landscape gameplay layout */
+@media(orientation:landscape) and (min-width:768px){
+  .game-main{display:grid;grid-template-rows:auto 1fr;grid-template-columns:1fr;gap:8px;padding:8px}
+  .game-main .hud{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0}
+  .game-main .map{height:calc(100vh - 140px);min-height:320px}
+}
+@media(orientation:landscape) and (max-height:500px){
+  .game-main .hud>.card{padding:6px;font-size:12px}
+  .game-main .map{height:calc(100vh - 110px)}
+}

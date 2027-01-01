@@ -31,7 +31,7 @@ if (!skip) {
   /* ---------- shared fake RTDB (rules-enforced) ---------- */
   const S = globalThis.__SIM = { db: null, listeners: [] };
   const plain = () => S.db.root.$value();
-  const seed = (path, value) => { const d = targaryen.database(OPEN, plain(), T).write(path, value, { now: T }); S.db = S.db.with({ data: d.newDatabase.root.$value() }); notify(); };
+  const seed = (path, value) => act(() => { const d = targaryen.database(OPEN, plain(), T).write(path, value, { now: T }); S.db = S.db.with({ data: d.newDatabase.root.$value() }); notify(); });
   const get = (path) => path.split('/').filter(Boolean).reduce((o, k) => (o == null ? o : o[k]), plain()) ?? null;
   const notify = () => S.listeners.slice().forEach((l) => { const v = JSON.stringify(get(l.path)); if (v !== l.last) { l.last = v; l.cb({ val: () => JSON.parse(v ?? 'null') }); } });
 
@@ -96,7 +96,7 @@ if (!skip) {
   const React = require('react'); const { createRoot } = require('react-dom/client'); const { act } = require('react');
   const REG = (globalThis.__REG = {});
   const center = { lat: 17.385, lng: 78.4867 };
-  const mods = {};
+  const mods = {}, roots = [];
   const IDS = ['civ1', 'civ2', 'hau1'];
   const P = (role) => ({ name: role, role, alive: true, health: 100, lat: center.lat, lng: center.lng, acc: 5, ts: T, fixAt: T - 200 });
   S.db = targaryen.database(rules, { games: { G: { meta: { host: 'civ1', status: 'playing', startedAt: T, duration: 30, radius: 500, shrinkMin: 5, center, haunters: 1 },
@@ -104,7 +104,7 @@ if (!skip) {
   for (const id of IDS) {
     mods[id] = await import(pathToFileURL(out).href + '?uid=' + id);
     const host = document.createElement('div'); document.body.appendChild(host);
-    await act(async () => { createRoot(host).render(React.createElement(mods[id].Client, { uid: id })); });
+    await act(async () => { const client = createRoot(host); roots.push(client); client.render(React.createElement(mods[id].Client, { uid: id })); });
   }
   const pins = {};
   const flush = async () => { for (let i = 0; i < 6; i++) await act(async () => { await new Promise((r) => setImmediate(r)); }); };
@@ -214,12 +214,15 @@ if (!skip) {
       const uid = civOf(type) ? 'civ1' : 'hau1', other = civOf(type) ? 'hau1' : 'civ1';
       // fresh state for the actor
       seed('games/G/powerups/effects', null);
-      seed(`games/G/powerups/effects/${uid}`, null); seed(`games/G/powerups/cooldowns/${uid}`, null); seed(`games/G/powerups/inventory/${uid}`, null);
+      seed('games/G/powerups/cooldowns', null);
+      seed('games/G/powerups/inventory', null);
       pin('civ1', center); pin('hau1', offset(center, 20, 0)); pin('civ2', offset(center, 0, 25));
       seed('games/G/players/civ1/alive', true);
       await ticks(1);
       // wrong role cannot even hold/activate it
-      give(other, type); await activate(other);
+      give(other, type); await flush();
+      assert.equal(REG[other].pu.status('s0').reason, 'wrong-role');
+      await activate(other);
       assert.equal(effOf(other, type) ?? null, null, 'wrong role rejected'); seed(`games/G/powerups/inventory/${other}`, null);
       // legit activation
       give(uid, type); await ticks(1);
@@ -231,7 +234,7 @@ if (!skip) {
       assert.ok(REG[uid].pu.mine.some((x) => x.type === type), 'caster sees it active');
       assert.ok(REG[other].g.powerups.effects[uid][type], 'synchronised to the other team’s client');
       // repeat activation blocked (cooldown / active)
-      give(uid, type); await activate(uid);
+      give(uid, type); await flush(); await activate(uid);
       assert.equal(effOf(uid, type).at, e.at, 'repeat activation exploit blocked'); assert.ok(!REG[uid].pu.status('s0').ok);
       seed(`games/G/powerups/inventory/${uid}`, null);
       // type-specific observable behaviour
@@ -282,7 +285,7 @@ if (!skip) {
     give('civ1', 'energyShield'); await ticks(1); await activate('civ1'); await ticks(1);
     assert.equal(REG.civ1.pu.shield, true); assert.equal(REG.hau1.g.powerups.effects.civ1.energyShield.type, 'energyShield');
     const effects = () => get('games/G/powerups/effects');
-    const absorbed1 = await mods.hau1.A.absorbShieldHit({ id: 'G', victimUid: 'civ1', effects: effects() });
+    let absorbed1; await act(async () => { absorbed1 = await mods.hau1.A.absorbShieldHit({ id: 'G', victimUid: 'civ1', effects: effects() }); });
     assert.equal(absorbed1, true); assert.equal(effOf('civ1', 'energyShield') ?? null, null);
     const absorbed2 = await mods.hau1.A.absorbShieldHit({ id: 'G', victimUid: 'civ1', effects: effects() });
     assert.equal(absorbed2, false, 'shield was one-time');
@@ -325,8 +328,9 @@ if (!skip) {
 
   test('room cleanup: host removes the power-up data after the match; others cannot', { skip }, async () => {
     await assert.rejects(() => mods.civ2.A.cleanupPowerups('G').then(() => { if (get('games/G/powerups')) throw new Error('PERMISSION_DENIED'); }), /PERMISSION_DENIED/);
-    await mods.civ1.A.cleanupPowerups('G'); assert.equal(get('games/G/powerups'), null);
+    await act(async () => { await mods.civ1.A.cleanupPowerups('G'); }); assert.equal(get('games/G/powerups'), null);
   });
+  test.after(async () => { Date.now = realNow; await act(async () => roots.forEach(r => r.unmount())); dom.window.close(); });
   test('teardown', { skip }, () => { Date.now = realNow; });
 } else {
   test('multiplayer simulation', { skip }, () => {});

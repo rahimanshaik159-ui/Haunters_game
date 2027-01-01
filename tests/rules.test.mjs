@@ -125,13 +125,25 @@ test('cleanup is host-only and only deletes', { skip }, () => {
   no(W(db(x, 'host'), 'powerups', { pickups: { c1: pickup({ type: 'empBlast' }) } }), 'host cannot bulk-write');
 });
 
-test('existing rules unchanged: lobby/users/meta/players behave as before', { skip }, () => {
-  const d = db({}, 'civ1');
-  ok(W(d, 'players/civ1', { ...P('civilian'), ready: false, lat: 1 }), 'player writes own record');
+test('V2 player permissions and GPS', { skip }, () => {
+  const me = {...P('civilian'),ready:false}
+  const d = db({players:{civ1:me,civ2:me}},'civ1')
+  const w = db({meta:{host:'host',pub:true,status:'waiting'},players:{}},'civ1')
+
+  ok(W(w,'players/civ1',{name:'Civ',ready:false,alive:true,health:100}),'join while waiting')
+
+  const fix = {lat:17.41,lng:78.41,acc:4,ts:NOW,fixAt:NOW-200}
+
+  ok(U(d,'players/civ1',fix),'own GPS during play')
+  no(W(d,'players/civ1',{...me,lat:1}),'no full replacement during play')
+  no(W(d,'players/civ1/role','haunter'),'no self promotion')
+  no(W(d,'players/civ1/lat',91),'invalid latitude')
+  no(U(db({players:{civ1:{...me,alive:false}}},'civ1'),'players/civ1',fix),'eliminated')
   ok(W(db({ players: { civ1: { ...P('civilian'), ready: false, lat: 1 } } }, 'civ1'), 'players/civ1/lat', 1.5), 'player writes own location');
   no(W(d, 'players/civ2/lat', 1.5), 'cannot write another player');
   ok(W(db({}, 'host'), 'meta/status', 'ended'), 'host updates meta');
   no(W(d, 'meta/status', 'ended'), 'non-host cannot update meta');
   ok(targaryen.database(rules, base(), NOW).as({ uid: 'civ1' }).read('/games/G', { now: NOW }), 'members read the game');
-  ok(targaryen.database(rules, base(), NOW).as({ uid: 'stranger' }).read('/games/G', { now: NOW }), 'authenticated users read the game');
+  no(targaryen.database(rules, base(), NOW).as({ uid: 'stranger' }).read('/games/G', { now: NOW }), 'stranger cannot read full game record');
+  no(targaryen.database(rules, base(), NOW).read('/games/G', { now: NOW }), 'unauthenticated cannot read full game record');
 });
