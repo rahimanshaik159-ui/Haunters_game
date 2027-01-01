@@ -1,316 +1,166 @@
 {
-  "rules": {
-    "lobby": {
-      ".read": "auth!=null",
-      "$g": {
-        ".write": "auth!=null && ((!data.exists() && newData.child('host').val()===auth.uid && newData.parent().parent().child('games/'+$g+'/meta/host').val()===auth.uid && newData.parent().parent().child('games/'+$g+'/meta/pub').val()!==false) || (data.child('host').val()===auth.uid && (!newData.exists() || newData.child('host').val()===auth.uid)))",
-        "name": {
-          ".validate": "newData.isString() && newData.val().length>0 && newData.val().length<=50"
-        },
-        "host": {
-          ".validate": "newData.isString() && newData.val().length<64"
-        },
-        "radius": {
-          ".validate": "newData.isNumber() && newData.val()>0 && newData.val()<=5000"
-        },
-        "max": {
-          ".validate": "newData.isNumber() && newData.val()>=2 && newData.val()<=100"
-        },
-        "createdAt": {
-          ".validate": "newData.isNumber()"
-        },
-        "open": {
-          ".validate": "newData.isBoolean()"
-        },
-        "$other": {
-          ".validate": false
-        }
-      }
+ "rules": {
+  "lobby": {
+   ".read": "auth!=null",
+   "$g": {
+    ".write": "auth!=null && (!data.exists() || data.child('host').val()===auth.uid)"
+   }
+  },
+  "users": {
+   "$u": {
+    ".read": "auth!=null && auth.uid===$u",
+    ".write": "auth!=null && auth.uid===$u"
+   }
+  },
+  "games": {
+   "$g": {
+    ".read": "auth != null && (root.child('games/'+$g+'/players/'+auth.uid).exists() || root.child('games/'+$g+'/meta/host').val()===auth.uid)",
+    "meta": {
+     ".read": "auth!=null",
+     ".write": "auth!=null && (!data.exists() || data.child('host').val()===auth.uid)"
     },
-    "users": {
-      "$u": {
-        ".read": "auth!=null && auth.uid===$u",
-        ".write": "auth!=null && auth.uid===$u"
-      }
-    },
-    "games": {
-      "$g": {
-        ".read": "auth!=null && root.child('games/'+$g).child('players/'+auth.uid).exists() && (root.child('games/'+$g+'/meta').child('status').val()==='waiting' || root.child('games/'+$g+'/meta').child('status').val()==='playing') && !data.child('passHash').exists() && !data.child('passVerify').exists() && !data.child('meta/center').exists() && !data.child('meta/pass').exists()",
-        "meta": {
-          ".read": "auth!=null && !data.child('center').exists() && !data.child('pass').exists() && !data.child('passHash').exists()",
-          ".write": "auth!=null && newData.exists() && ((!data.exists() && !data.parent().exists() && newData.child('host').val()===auth.uid && newData.child('status').val()==='waiting' && newData.child('pub').isBoolean() && newData.child('version').val()===2) || (data.child('host').val()===auth.uid && newData.child('host').val()===auth.uid && newData.child('pub').val()===data.child('pub').val() && newData.child('version').val()===data.child('version').val() && ((data.child('status').val()==='waiting' && (newData.child('status').val()==='playing' || newData.child('status').val()==='ended' || newData.child('status').val()==='cancelled')) || (data.child('status').val()==='playing' && (newData.child('status').val()==='ended' || newData.child('status').val()==='cancelled')))))",
-          "radius": {
-            ".validate": "newData.isNumber() && newData.val()>0 && newData.val()<=5000"
-          },
-          "duration": {
-            ".validate": "newData.isNumber() && newData.val()>0 && newData.val()<=1440"
-          },
-          "haunters": {
-            ".validate": "newData.isNumber() && newData.val()>=1 && newData.val()<=30"
-          },
-          "max": {
-            ".validate": "newData.isNumber() && newData.val()>=2 && newData.val()<=100"
-          },
-          "pub": {
-            ".validate": "newData.isBoolean()"
-          },
-          "shrinkMin": {
-            ".validate": "newData.isNumber() && newData.val()>=1 && newData.val()<=1440"
-          },
-          "status": {
-            ".validate": "newData.isString() && (newData.val()==='waiting' || newData.val()==='playing' || newData.val()==='ended' || newData.val()==='cancelled')"
-          },
-          "createdAt": {
-            ".validate": "newData.isNumber()"
-          },
-          "name": {
-            ".validate": "newData.isString() && newData.val().length>0 && newData.val().length<=50"
-          },
-          "host": {
-            ".validate": "newData.isString() && newData.val().length<64"
-          },
-          "version": {
-            ".validate": "newData.val()===2"
-          },
-          "startedAt": {
-            ".validate": "newData.isNumber()"
-          },
-          "endedAt": {
-            ".validate": "newData.isNumber()"
-          },
-          "winner": {
-            ".validate": "newData.val()==='civilians' || newData.val()==='haunters'"
-          },
-          "$other": {
-            ".validate": false
-          },
-          "salt": {
-            ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{32}$/)"
-          },
-          ".validate": "data.exists() || (newData.hasChildren(['host','name','radius','duration','haunters','max','pub','shrinkMin','status','createdAt','version']) && newData.parent().child('config/center').exists() && newData.parent().child('players/'+auth.uid).exists() && (newData.child('pub').val()===true || (newData.child('salt').isString() && newData.parent().parent().parent().child('roomAccess/'+$g+'/key').isString())))"
-        },
-        "config": {
-          "center": {
-            ".write": "auth!=null && !data.exists() && newData.parent().parent().child('meta/host').val()===auth.uid && newData.parent().parent().child('meta/status').val()==='waiting'",
+    "players": {
+     "$u": {
+      ".validate": "!newData.exists() || (root.child('games/'+$g+'/meta/status').val()==='playing' && newData.hasChildren(['lat','lng','acc','ts','fixAt']) && !newData.hasChildren(['name','ready','role','health','alive']) && newData.child('lat').isNumber() && newData.child('lat').val()>=-90 && newData.child('lat').val()<=90 && newData.child('lng').isNumber() && newData.child('lng').val()>=-180 && newData.child('lng').val()<=180 && newData.child('acc').isNumber() && newData.child('acc').val()>=0 && newData.child('ts').isNumber() && newData.child('fixAt').isNumber()) || (newData.hasChildren(['name', 'ready', 'alive', 'health']) && newData.child('name').isString() && newData.child('name').val().length <= 40 && newData.child('ready').isBoolean() && newData.child('alive').isBoolean() && newData.child('health').isNumber() && newData.child('health').val() >= 0 && newData.child('health').val() <= 100)",
+             ".write": "auth!=null && ( (root.child('games/'+$g+'/meta/status').val()==='playing' && ( (auth.uid===$u && newData.hasChildren(['lat','lng','acc','ts','fixAt']) && newData.child('name').val()===data.child('name').val() && newData.child('ready').val()===data.child('ready').val() && newData.child('role').val()===data.child('role').val() && newData.child('health').val()===data.child('health').val() && newData.child('alive').val()===data.child('alive').val() && false) || (newData.child('alive').val()===false && !newData.hasChildren(['lat','lng','acc','ts','fixAt','name','ready','role','health']) && root.child('games/'+$g+'/players/'+auth.uid).exists()) ) ) || (root.child('games/'+$g+'/meta/status').val()==='waiting' && auth.uid===$u && !data.exists() && newData.hasChildren(['name','ready','alive','health']) && !newData.hasChildren(['role','lat','lng','acc','ts','fixAt'])) )",
             "lat": {
-              ".validate": "newData.isNumber() && newData.val()>=-90 && newData.val()<=90"
+              ".write": "auth!=null && auth.uid===$u && root.child('games/'+$g+'/meta/status').val()==='playing' && root.child('games/'+$g+'/players/'+auth.uid).child('alive').val()===true && newData.isNumber() && newData.val()>=-90 && newData.val()<=90"
             },
             "lng": {
-              ".validate": "newData.isNumber() && newData.val()>=-180 && newData.val()<=180"
-            },
-            ".validate": "newData.hasChildren(['lat','lng'])",
-            "$other": {
-              ".validate": false
-            }
-          },
-          ".write": "auth!=null && !newData.exists() && root.child('games/'+$g+'/meta').child('host').val()===auth.uid && (newData.parent().child('meta').child('status').val()==='ended' || newData.parent().child('meta').child('status').val()==='cancelled')"
-        },
-        "players": {
-          "$u": {
-            ".validate": "!newData.exists() || (newData.hasChildren(['name', 'ready', 'alive', 'health']) && newData.child('name').isString() && newData.child('name').val().length <= 40 && newData.child('ready').isBoolean() && newData.child('alive').isBoolean() && newData.child('health').isNumber() && newData.child('health').val() >= 0 && newData.child('health').val() <= 100)",
-            ".write": "auth!=null && auth.uid===$u && ((!data.exists() && newData.exists() && newData.child('health').val()===100 && newData.child('alive').val()===true && !newData.child('role').exists() && !newData.child('by').exists() && !newData.child('lat').exists() && !newData.child('lng').exists() && !newData.child('ts').exists() && !newData.child('acc').exists() && !newData.child('fixAt').exists() && !newData.child('online').exists() && ((newData.parent().parent().child('meta').child('host').val()===auth.uid && newData.parent().parent().child('meta').child('status').val()==='waiting') || (root.child('games/'+$g+'/meta').child('status').val()==='waiting' && (root.child('games/'+$g+'/meta').child('pub').val()===true || (root.child('games/'+$g+'/meta').child('pub').val()===false && root.child('roomAccess/'+$g+'/key').isString() && !root.child('roomAccess/'+$g+'/proof/'+$u).exists() && newData.parent().parent().parent().parent().child('roomAccess/'+$g+'/proof/'+$u).val()===root.child('roomAccess/'+$g+'/key').val()))))) || (root.child('games/'+$g+'/meta').child('status').val()==='waiting' && data.exists() && !newData.exists() && root.child('games/'+$g+'/meta').child('host').val()!==auth.uid && !newData.parent().parent().parent().parent().child('roomAccess/'+$g+'/proof/'+$u).exists()))",
-            "lat": {
-              ".write": "(auth!=null && auth.uid===$u && data.parent().child('alive').val()===true && root.child('games/'+$g+'/meta/status').val()==='playing' && newData.isNumber()) || (auth!=null && !newData.exists() && root.child('games/'+$g+'/meta').child('host').val()===auth.uid && (newData.parent().parent().parent().child('meta').child('status').val()==='ended' || newData.parent().parent().parent().child('meta').child('status').val()==='cancelled'))",
-              ".validate": "newData.isNumber() && newData.val()>=-90 && newData.val()<=90"
-            },
-            "lng": {
-              ".write": "(auth!=null && auth.uid===$u && data.parent().child('alive').val()===true && root.child('games/'+$g+'/meta/status').val()==='playing' && newData.isNumber()) || (auth!=null && !newData.exists() && root.child('games/'+$g+'/meta').child('host').val()===auth.uid && (newData.parent().parent().parent().child('meta').child('status').val()==='ended' || newData.parent().parent().parent().child('meta').child('status').val()==='cancelled'))",
-              ".validate": "newData.isNumber() && newData.val()>=-180 && newData.val()<=180"
+              ".write": "auth!=null && auth.uid===$u && root.child('games/'+$g+'/meta/status').val()==='playing' && root.child('games/'+$g+'/players/'+auth.uid).child('alive').val()===true && newData.isNumber() && newData.val()>=-180 && newData.val()<=180"
             },
             "acc": {
-              ".write": "(auth!=null && auth.uid===$u && data.parent().child('alive').val()===true && root.child('games/'+$g+'/meta/status').val()==='playing' && newData.isNumber()) || (auth!=null && !newData.exists() && root.child('games/'+$g+'/meta').child('host').val()===auth.uid && (newData.parent().parent().parent().child('meta').child('status').val()==='ended' || newData.parent().parent().parent().child('meta').child('status').val()==='cancelled'))",
-              ".validate": "newData.isNumber() && newData.val()>=0"
+              ".write": "auth!=null && auth.uid===$u && root.child('games/'+$g+'/meta/status').val()==='playing' && root.child('games/'+$g+'/players/'+auth.uid).child('alive').val()===true && newData.isNumber() && newData.val()>=0"
             },
             "ts": {
-              ".write": "(auth!=null && auth.uid===$u && data.parent().child('alive').val()===true && root.child('games/'+$g+'/meta/status').val()==='playing' && newData.isNumber()) || (auth!=null && !newData.exists() && root.child('games/'+$g+'/meta').child('host').val()===auth.uid && (newData.parent().parent().parent().child('meta').child('status').val()==='ended' || newData.parent().parent().parent().child('meta').child('status').val()==='cancelled'))",
-              ".validate": "newData.isNumber() && newData.val()>=now-30000 && newData.val()<=now+5000"
+              ".write": "auth!=null && auth.uid===$u && root.child('games/'+$g+'/meta/status').val()==='playing' && root.child('games/'+$g+'/players/'+auth.uid).child('alive').val()===true && newData.isNumber()"
             },
             "fixAt": {
-              ".write": "(auth!=null && auth.uid===$u && data.parent().child('alive').val()===true && root.child('games/'+$g+'/meta/status').val()==='playing' && newData.isNumber()) || (auth!=null && !newData.exists() && root.child('games/'+$g+'/meta').child('host').val()===auth.uid && (newData.parent().parent().parent().child('meta').child('status').val()==='ended' || newData.parent().parent().parent().child('meta').child('status').val()==='cancelled'))",
-              ".validate": "newData.isNumber() && newData.val()>=now-30000 && newData.val()<=now+5000"
-            },
-            "online": {
-              ".write": "auth!=null && auth.uid===$u && data.parent().exists() && (root.child('games/'+$g+'/meta/status').val()==='waiting' || root.child('games/'+$g+'/meta/status').val()==='playing') && newData.isBoolean()",
-              ".validate": "newData.isBoolean()"
-            },
-            "health": {
-              ".write": "(auth!=null && auth.uid===$u && data.parent().exists() && root.child('games/'+$g+'/meta/status').val()==='playing' && data.parent().child('alive').val()===true && newData.isNumber() && ((data.val()>2 && newData.val()===data.val()-2 && newData.parent().child('alive').val()===true) || (data.val()<=2 && newData.val()===0 && newData.parent().child('alive').val()===false))) || (auth!=null && root.child('games/'+$g+'/meta').child('host').val()===auth.uid && root.child('games/'+$g+'/meta').child('status').val()==='waiting' && data.parent().exists() && newData.parent().parent().parent().child('meta/status').val()==='playing' && newData.val()===100) || (auth!=null && auth.uid!==$u && root.child('games/'+$g+'/meta').child('status').val()==='playing' && !data.parent().child('by').exists() && newData.parent().child('by').val()===auth.uid && newData.val()===0)"
-            },
-            "alive": {
-              ".write": "(auth!=null && auth.uid===$u && data.parent().exists() && root.child('games/'+$g+'/meta/status').val()==='playing' && data.parent().child('alive').val()===true && newData.val()===false && data.parent().child('health').val()<=2 && newData.parent().child('health').val()===0) || (auth!=null && root.child('games/'+$g+'/meta').child('host').val()===auth.uid && root.child('games/'+$g+'/meta').child('status').val()==='waiting' && data.parent().exists() && newData.parent().parent().parent().child('meta/status').val()==='playing' && newData.val()===true) || (auth!=null && auth.uid!==$u && root.child('games/'+$g+'/meta').child('status').val()==='playing' && !data.parent().child('by').exists() && newData.parent().child('by').val()===auth.uid && newData.val()===false)",
-              ".read": "auth!=null && auth.uid===$u && (root.child('games/'+$g+'/meta').child('status').val()==='ended' || root.child('games/'+$g+'/meta').child('status').val()==='cancelled')"
+              ".write": "auth!=null && auth.uid===$u && root.child('games/'+$g+'/meta/status').val()==='playing' && root.child('games/'+$g+'/players/'+auth.uid).child('alive').val()===true && newData.isNumber()"
             },
             "ready": {
-              ".write": "auth!=null && auth.uid===$u && root.child('games/'+$g+'/meta').child('status').val()==='waiting' && data.parent().exists() && newData.isBoolean()"
-            },
-            "name": {
-              ".validate": "newData.isString() && newData.val().length>0 && newData.val().length<=40"
-            },
-            "avatar": {
-              ".validate": "newData.hasChildren()"
-            },
-            "role": {
-              ".read": "auth!=null && auth.uid===$u && (root.child('games/'+$g+'/meta').child('status').val()==='ended' || root.child('games/'+$g+'/meta').child('status').val()==='cancelled')",
-              ".write": "auth!=null && root.child('games/'+$g+'/meta').child('host').val()===auth.uid && root.child('games/'+$g+'/meta').child('status').val()==='waiting' && data.parent().exists() && newData.parent().parent().parent().child('meta/status').val()==='playing' && (newData.val()==='civilian' || newData.val()==='haunter')"
-            },
-            "$other": {
-              ".validate": false
-            },
-            "by": {
-              ".write": "auth!=null && auth.uid!==$u && !data.exists() && newData.val()===auth.uid && newData.parent().child('alive').val()===false && newData.parent().child('health').val()===0 && root.child('tagHolds/'+$g+'/'+auth.uid).child('target').val()===$u && root.child('tagHolds/'+$g+'/'+auth.uid).child('since').val()<=now-3000 && root.child('tagHolds/'+$g+'/'+auth.uid).child('since').val()>=now-6500 && !newData.parent().parent().parent().parent().parent().child('tagHolds/'+$g+'/'+auth.uid).exists() && (!root.child('games/'+$g).child('powerups/effects/'+$u+'/energyShield/endsAt').exists() || root.child('games/'+$g).child('powerups/effects/'+$u+'/energyShield/endsAt').val()<=now) && root.child('games/'+$g+'/meta').child('status').val()==='playing' && root.child('games/'+$g).child('players/'+auth.uid).child('role').val()==='haunter' && data.parent().child('role').val()==='civilian' && root.child('games/'+$g).child('players/'+auth.uid).child('alive').val()===true && root.child('games/'+$g).child('players/'+auth.uid).child('online').val()===true && root.child('games/'+$g).child('players/'+auth.uid).child('lat').isNumber() && root.child('games/'+$g).child('players/'+auth.uid).child('lng').isNumber() && root.child('games/'+$g).child('players/'+auth.uid).child('acc').isNumber() && root.child('games/'+$g).child('players/'+auth.uid).child('acc').val()>=0 && root.child('games/'+$g).child('players/'+auth.uid).child('acc').val()<=5 && root.child('games/'+$g).child('players/'+auth.uid).child('fixAt').isNumber() && root.child('games/'+$g).child('players/'+auth.uid).child('fixAt').val()>=now-3000 && root.child('games/'+$g).child('players/'+auth.uid).child('fixAt').val()<=now && data.parent().child('alive').val()===true && data.parent().child('online').val()===true && data.parent().child('lat').isNumber() && data.parent().child('lng').isNumber() && data.parent().child('acc').isNumber() && data.parent().child('acc').val()>=0 && data.parent().child('acc').val()<=5 && data.parent().child('fixAt').isNumber() && data.parent().child('fixAt').val()>=now-3000 && data.parent().child('fixAt').val()<=now && ((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()-data.parent().child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()-data.parent().child('lat').val())+((root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-data.parent().child('lng').val())>180 ? (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-data.parent().child('lng').val())-360 : ((root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-data.parent().child('lng').val())<-180 ? (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-data.parent().child('lng').val())+360 : (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-data.parent().child('lng').val())))*((root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-data.parent().child('lng').val())>180 ? (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-data.parent().child('lng').val())-360 : ((root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-data.parent().child('lng').val())<-180 ? (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-data.parent().child('lng').val())+360 : (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-data.parent().child('lng').val())))*((1+(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+data.parent().child('lat').val())*0.00030461741978670857)*1/380)/306)/240)/182)/132)/90)/56)/30)/12)/2))/2))<=0.00000000808782"
+              ".write": "auth!=null && auth.uid===$u && root.child('games/'+$g+'/meta/status').val()==='waiting' && newData.isBoolean()"
             }
-          }
-        },
-        "powerups": {
-          ".write": "auth!=null && !newData.exists() && root.child('games/'+$g+'/meta/host').val()===auth.uid && (root.child('games/'+$g+'/meta').child('version').val()!==2 || (newData.parent().child('meta').child('status').val()==='ended' || newData.parent().child('meta').child('status').val()==='cancelled'))",
-          "pickups": {
-            "$slot": {
-              ".validate": "$slot.matches(/^[ch][1-9]$/) && newData.hasChildren(['id','team','type','lat','lng','state','spawnedAt','expiresAt']) && newData.child('team').val()===($slot.beginsWith('c') ? 'civilian' : 'haunter')",
-              ".write": "auth!=null && root.child('games/'+$g+'/players/'+auth.uid).exists() && root.child('games/'+$g+'/meta/status').val()==='playing' && ( (newData.child('state').val()==='active' && !newData.child('claimedBy').exists() && !newData.child('delivered').exists() && ( !data.exists() || (data.child('state').val()==='claimed' && now>=data.child('respawnAt').val()-2000) || (data.child('state').val()==='active' && now>=data.child('expiresAt').val()-2000) )) || (data.child('state').val()==='active' && newData.child('state').val()==='claimed' && newData.child('claimedBy').val()===auth.uid && root.child('games/'+$g+'/players/'+auth.uid).child('role').val()===data.child('team').val() && root.child('games/'+$g+'/players/'+auth.uid).child('alive').val()===true && now<data.child('expiresAt').val()+2000 && newData.child('claimedAt').exists() && newData.child('respawnAt').val()>=now-2000 && newData.child('respawnAt').val()<=now+30000 && !newData.child('delivered').exists() && newData.child('id').val()===data.child('id').val() && newData.child('team').val()===data.child('team').val() && newData.child('type').val()===data.child('type').val() && newData.child('lat').val()===data.child('lat').val() && newData.child('lng').val()===data.child('lng').val() && newData.child('spawnedAt').val()===data.child('spawnedAt').val() && newData.child('expiresAt').val()===data.child('expiresAt').val()) || (data.child('state').val()==='claimed' && data.child('claimedBy').val()===auth.uid && !data.child('delivered').exists() && newData.child('delivered').val()===true && newData.child('state').val()==='claimed' && newData.child('claimedBy').val()===auth.uid && newData.child('id').val()===data.child('id').val() && newData.child('team').val()===data.child('team').val() && newData.child('type').val()===data.child('type').val() && newData.child('lat').val()===data.child('lat').val() && newData.child('lng').val()===data.child('lng').val() && newData.child('spawnedAt').val()===data.child('spawnedAt').val() && newData.child('expiresAt').val()===data.child('expiresAt').val() && newData.child('claimedAt').val()===data.child('claimedAt').val() && newData.child('respawnAt').val()===data.child('respawnAt').val()) )",
-              "id": {
-                ".validate": "newData.isString() && newData.val().length<64"
-              },
-              "team": {
-                ".validate": "newData.val()==='civilian' || newData.val()==='haunter'"
-              },
-              "type": {
-                ".validate": "newData.isString() && ( (newData.parent().child('team').val()==='civilian' && (newData.val()==='ghostClock' || newData.val()==='adrenaline' || newData.val()==='energyShield' || newData.val()==='hologramDecoy' || newData.val()==='empBlast' || newData.val()==='safeBubble')) || (newData.parent().child('team').val()==='haunter' && (newData.val()==='haunterVision' || newData.val()==='bloodRush' || newData.val()==='sonarPulse' || newData.val()==='fearWave' || newData.val()==='shadowClone' || newData.val()==='bloodTrail')) )"
-              },
-              "lat": {
-                ".validate": "newData.isNumber() && newData.val()>=-90 && newData.val()<=90"
-              },
-              "lng": {
-                ".validate": "newData.isNumber() && newData.val()>=-180 && newData.val()<=180"
-              },
-              "state": {
-                ".validate": "newData.val()==='active' || newData.val()==='claimed'"
-              },
-              "spawnedAt": {
-                ".validate": "newData.isNumber()"
-              },
-              "expiresAt": {
-                ".validate": "newData.isNumber()"
-              },
-              "claimedAt": {
-                ".validate": "newData.isNumber()"
-              },
-              "respawnAt": {
-                ".validate": "newData.isNumber()"
-              },
-              "claimedBy": {
-                ".validate": "newData.isString() && newData.val().length<64"
-              },
-              "delivered": {
-                ".validate": "newData.val()===true"
-              },
-              "$other": {
-                ".validate": false
-              }
-            }
-          },
-          "inventory": {
-            "$uid": {
-              "$slot": {
-                ".validate": "$slot.matches(/^s[0-5]$/) && newData.hasChildren(['type','pid','src','at'])",
-                ".write": "auth!=null && auth.uid===$uid && ( (!newData.exists() && data.exists()) || (!data.exists() && newData.exists() && root.child('games/'+$g+'/players/'+auth.uid).child('alive').val()===true && root.child('games/'+$g+'/powerups/pickups/'+newData.child('src').val()+'/claimedBy').val()===auth.uid && root.child('games/'+$g+'/powerups/pickups/'+newData.child('src').val()+'/id').val()===newData.child('pid').val() && root.child('games/'+$g+'/powerups/pickups/'+newData.child('src').val()+'/type').val()===newData.child('type').val() && !root.child('games/'+$g+'/powerups/pickups/'+newData.child('src').val()+'/delivered').exists() && root.child('games/'+$g+'/powerups/pickups/'+newData.child('src').val()+'/team').val()===root.child('games/'+$g+'/players/'+auth.uid).child('role').val() ) )",
-                "type": {
-                  ".validate": "newData.isString()"
-                },
-                "pid": {
-                  ".validate": "newData.isString() && newData.val().length<64"
-                },
-                "src": {
-                  ".validate": "newData.isString() && newData.val().matches(/^[ch][1-9]$/)"
-                },
-                "at": {
-                  ".validate": "newData.isNumber()"
-                },
-                "$other": {
-                  ".validate": false
-                }
-              }
-            }
-          },
-          "effects": {
-            "$uid": {
-              "$type": {
-                ".validate": "newData.hasChildren(['type','team','at','endsAt']) && newData.child('type').val()===$type",
-                ".write": "auth!=null && root.child('games/'+$g+'/meta/status').val()==='playing' && ( (auth.uid===$uid && !newData.exists()) || (auth.uid===$uid && newData.exists() && root.child('games/'+$g+'/players/'+auth.uid).exists() && root.child('games/'+$g+'/players/'+auth.uid).child('alive').val()===true && root.child('games/'+$g+'/players/'+auth.uid).child('role').val()===newData.child('team').val() && (root.child('games/'+$g+'/powerups/inventory/'+auth.uid+'/s0/type').val()===$type || root.child('games/'+$g+'/powerups/inventory/'+auth.uid+'/s1/type').val()===$type || root.child('games/'+$g+'/powerups/inventory/'+auth.uid+'/s2/type').val()===$type || root.child('games/'+$g+'/powerups/inventory/'+auth.uid+'/s3/type').val()===$type || root.child('games/'+$g+'/powerups/inventory/'+auth.uid+'/s4/type').val()===$type || root.child('games/'+$g+'/powerups/inventory/'+auth.uid+'/s5/type').val()===$type) && (!root.child('games/'+$g+'/powerups/cooldowns/'+auth.uid+'/'+$type).exists() || now>=root.child('games/'+$g+'/powerups/cooldowns/'+auth.uid+'/'+$type).val()-2000) && (!data.exists() || data.child('endsAt').val()<=now+2000)) || ($type==='energyShield' && (root.child('games/'+$g+'/meta').child('version').val()!==2 || (root.child('tagHolds/'+$g+'/'+auth.uid).child('target').val()===$uid && root.child('tagHolds/'+$g+'/'+auth.uid).child('since').val()<=now-3000 && root.child('tagHolds/'+$g+'/'+auth.uid).child('since').val()>=now-6500 && !newData.parent().parent().parent().parent().parent().parent().child('tagHolds/'+$g+'/'+auth.uid).exists() && data.child('endsAt').val()>now && root.child('games/'+$g+'/meta').child('status').val()==='playing' && root.child('games/'+$g).child('players/'+auth.uid).child('role').val()==='haunter' && root.child('games/'+$g).child('players/'+$uid).child('role').val()==='civilian' && root.child('games/'+$g).child('players/'+auth.uid).child('alive').val()===true && root.child('games/'+$g).child('players/'+auth.uid).child('online').val()===true && root.child('games/'+$g).child('players/'+auth.uid).child('lat').isNumber() && root.child('games/'+$g).child('players/'+auth.uid).child('lng').isNumber() && root.child('games/'+$g).child('players/'+auth.uid).child('acc').isNumber() && root.child('games/'+$g).child('players/'+auth.uid).child('acc').val()>=0 && root.child('games/'+$g).child('players/'+auth.uid).child('acc').val()<=5 && root.child('games/'+$g).child('players/'+auth.uid).child('fixAt').isNumber() && root.child('games/'+$g).child('players/'+auth.uid).child('fixAt').val()>=now-3000 && root.child('games/'+$g).child('players/'+auth.uid).child('fixAt').val()<=now && root.child('games/'+$g).child('players/'+$uid).child('alive').val()===true && root.child('games/'+$g).child('players/'+$uid).child('online').val()===true && root.child('games/'+$g).child('players/'+$uid).child('lat').isNumber() && root.child('games/'+$g).child('players/'+$uid).child('lng').isNumber() && root.child('games/'+$g).child('players/'+$uid).child('acc').isNumber() && root.child('games/'+$g).child('players/'+$uid).child('acc').val()>=0 && root.child('games/'+$g).child('players/'+$uid).child('acc').val()<=5 && root.child('games/'+$g).child('players/'+$uid).child('fixAt').isNumber() && root.child('games/'+$g).child('players/'+$uid).child('fixAt').val()>=now-3000 && root.child('games/'+$g).child('players/'+$uid).child('fixAt').val()<=now && ((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()-root.child('games/'+$g).child('players/'+$uid).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()-root.child('games/'+$g).child('players/'+$uid).child('lat').val())+((root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+$uid).child('lng').val())>180 ? (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+$uid).child('lng').val())-360 : ((root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+$uid).child('lng').val())<-180 ? (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+$uid).child('lng').val())+360 : (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+$uid).child('lng').val())))*((root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+$uid).child('lng').val())>180 ? (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+$uid).child('lng').val())-360 : ((root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+$uid).child('lng').val())<-180 ? (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+$uid).child('lng').val())+360 : (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+$uid).child('lng').val())))*((1+(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+$uid).child('lat').val())*0.00030461741978670857)*1/380)/306)/240)/182)/132)/90)/56)/30)/12)/2))/2))<=0.00000000808782)) && !newData.exists() && data.exists() && root.child('games/'+$g+'/players/'+auth.uid).child('role').val()==='haunter' && root.child('games/'+$g+'/players/'+auth.uid).child('alive').val()===true) )",
-                "type": {
-                  ".validate": "newData.isString() && ( (newData.parent().child('team').val()==='civilian' && (newData.val()==='ghostClock' || newData.val()==='adrenaline' || newData.val()==='energyShield' || newData.val()==='hologramDecoy' || newData.val()==='empBlast' || newData.val()==='safeBubble')) || (newData.parent().child('team').val()==='haunter' && (newData.val()==='haunterVision' || newData.val()==='bloodRush' || newData.val()==='sonarPulse' || newData.val()==='fearWave' || newData.val()==='shadowClone' || newData.val()==='bloodTrail')) )"
-                },
-                "team": {
-                  ".validate": "newData.val()==='civilian' || newData.val()==='haunter'"
-                },
-                "at": {
-                  ".validate": "newData.isNumber() && newData.val()<=now+10000"
-                },
-                "endsAt": {
-                  ".validate": "newData.isNumber() && newData.val()<=now+70000 && newData.val()>=now-10000"
-                },
-                "lat": {
-                  ".validate": "newData.isNumber() && newData.val()>=-90 && newData.val()<=90"
-                },
-                "lng": {
-                  ".validate": "newData.isNumber() && newData.val()>=-180 && newData.val()<=180"
-                },
-                "r": {
-                  ".validate": "newData.isNumber() && newData.val()>0 && newData.val()<=100"
-                },
-                "bearing": {
-                  ".validate": "newData.isNumber()"
-                },
-                "spd": {
-                  ".validate": "newData.isNumber() && newData.val()>=0 && newData.val()<=5"
-                },
-                "$other": {
-                  ".validate": false
-                }
-              }
-            }
-          },
-          "cooldowns": {
-            "$uid": {
-              "$type": {
-                ".write": "auth!=null && auth.uid===$uid && root.child('games/'+$g+'/meta/status').val()==='playing' && newData.isNumber() && newData.val()<=now+120000 && (!data.exists() || now>=data.val()-2000)",
-                ".validate": "newData.isNumber()"
-              }
-            }
-          }
-        }
-      }
+     }
     },
-    "roomAccess": {
-      "$g": {
-        ".read": false,
-        ".write": "auth!=null && root.child('games/'+$g+'/meta').child('host').val()===auth.uid && !newData.exists() && newData.parent().parent().child('games/'+$g).child('meta/status').val()!=='waiting'",
-        "key": {
-          ".write": "auth!=null && !data.exists() && newData.parent().parent().parent().child('games/'+$g).child('meta/host').val()===auth.uid && newData.parent().parent().parent().child('games/'+$g).child('meta/status').val()==='waiting' && newData.parent().parent().parent().child('games/'+$g).child('meta/pub').val()===false && newData.isString() && newData.val().matches(/^[a-f0-9]{64}$/)"
+    "powerups": {
+     ".write": "auth!=null && !newData.exists() && root.child('games/'+$g+'/meta/host').val()===auth.uid",
+     "pickups": {
+      "$slot": {
+       ".validate": "$slot.matches(/^[ch][1-9]$/) && newData.hasChildren(['id','team','type','lat','lng','state','spawnedAt','expiresAt']) && newData.child('team').val()===($slot.beginsWith('c') ? 'civilian' : 'haunter')",
+       ".write": "auth!=null && root.child('games/'+$g+'/players/'+auth.uid).exists() && root.child('games/'+$g+'/meta/status').val()==='playing' && ( (newData.child('state').val()==='active' && !newData.child('claimedBy').exists() && !newData.child('delivered').exists() && ( !data.exists() || (data.child('state').val()==='claimed' && now>=data.child('respawnAt').val()-2000) || (data.child('state').val()==='active' && now>=data.child('expiresAt').val()-2000) )) || (data.child('state').val()==='active' && newData.child('state').val()==='claimed' && newData.child('claimedBy').val()===auth.uid && root.child('games/'+$g+'/players/'+auth.uid).child('role').val()===data.child('team').val() && root.child('games/'+$g+'/players/'+auth.uid).child('alive').val()===true && now<data.child('expiresAt').val()+2000 && newData.child('claimedAt').exists() && newData.child('respawnAt').val()>=now-2000 && newData.child('respawnAt').val()<=now+30000 && !newData.child('delivered').exists() && newData.child('id').val()===data.child('id').val() && newData.child('team').val()===data.child('team').val() && newData.child('type').val()===data.child('type').val() && newData.child('lat').val()===data.child('lat').val() && newData.child('lng').val()===data.child('lng').val() && newData.child('spawnedAt').val()===data.child('spawnedAt').val() && newData.child('expiresAt').val()===data.child('expiresAt').val()) || (data.child('state').val()==='claimed' && data.child('claimedBy').val()===auth.uid && !data.child('delivered').exists() && newData.child('delivered').val()===true && newData.child('state').val()==='claimed' && newData.child('claimedBy').val()===auth.uid && newData.child('id').val()===data.child('id').val() && newData.child('team').val()===data.child('team').val() && newData.child('type').val()===data.child('type').val() && newData.child('lat').val()===data.child('lat').val() && newData.child('lng').val()===data.child('lng').val() && newData.child('spawnedAt').val()===data.child('spawnedAt').val() && newData.child('expiresAt').val()===data.child('expiresAt').val() && newData.child('claimedAt').val()===data.child('claimedAt').val() && newData.child('respawnAt').val()===data.child('respawnAt').val()) )",
+       "id": {
+        ".validate": "newData.isString() && newData.val().length<64"
+       },
+       "team": {
+        ".validate": "newData.val()==='civilian' || newData.val()==='haunter'"
+       },
+       "type": {
+        ".validate": "newData.isString() && ( (newData.parent().child('team').val()==='civilian' && (newData.val()==='ghostClock' || newData.val()==='adrenaline' || newData.val()==='energyShield' || newData.val()==='hologramDecoy' || newData.val()==='empBlast' || newData.val()==='safeBubble')) || (newData.parent().child('team').val()==='haunter' && (newData.val()==='haunterVision' || newData.val()==='bloodRush' || newData.val()==='sonarPulse' || newData.val()==='fearWave' || newData.val()==='shadowClone' || newData.val()==='bloodTrail')) )"
+       },
+       "lat": {
+        ".validate": "newData.isNumber() && newData.val()>=-90 && newData.val()<=90"
+       },
+       "lng": {
+        ".validate": "newData.isNumber() && newData.val()>=-180 && newData.val()<=180"
+       },
+       "state": {
+        ".validate": "newData.val()==='active' || newData.val()==='claimed'"
+       },
+       "spawnedAt": {
+        ".validate": "newData.isNumber()"
+       },
+       "expiresAt": {
+        ".validate": "newData.isNumber()"
+       },
+       "claimedAt": {
+        ".validate": "newData.isNumber()"
+       },
+       "respawnAt": {
+        ".validate": "newData.isNumber()"
+       },
+       "claimedBy": {
+        ".validate": "newData.isString() && newData.val().length<64"
+       },
+       "delivered": {
+        ".validate": "newData.val()===true"
+       },
+       "$other": {
+        ".validate": false
+       }
+      }
+     },
+     "inventory": {
+      "$uid": {
+       "$slot": {
+        ".validate": "$slot.matches(/^s[0-5]$/) && newData.hasChildren(['type','pid','src','at'])",
+        ".write": "auth!=null && auth.uid===$uid && ( (!newData.exists() && data.exists()) || (!data.exists() && newData.exists() && root.child('games/'+$g+'/players/'+auth.uid).child('alive').val()===true && root.child('games/'+$g+'/powerups/pickups/'+newData.child('src').val()+'/claimedBy').val()===auth.uid && root.child('games/'+$g+'/powerups/pickups/'+newData.child('src').val()+'/id').val()===newData.child('pid').val() && root.child('games/'+$g+'/powerups/pickups/'+newData.child('src').val()+'/type').val()===newData.child('type').val() && !root.child('games/'+$g+'/powerups/pickups/'+newData.child('src').val()+'/delivered').exists() && root.child('games/'+$g+'/powerups/pickups/'+newData.child('src').val()+'/team').val()===root.child('games/'+$g+'/players/'+auth.uid).child('role').val() ) )",
+        "type": {
+         ".validate": "newData.isString()"
         },
-        "proof": {
-          "$u": {
-            ".write": "auth!=null && auth.uid===$u && (!newData.exists() || (root.child('games/'+$g+'/meta').child('status').val()==='waiting' && root.child('games/'+$g+'/meta').child('pub').val()===false && !data.exists() && !root.child('games/'+$g).child('players/'+auth.uid).exists() && newData.parent().parent().parent().parent().child('games/'+$g).child('players/'+auth.uid).exists() && root.child('roomAccess/'+$g+'/key').isString() && newData.val()===root.child('roomAccess/'+$g+'/key').val()))"
-          }
+        "pid": {
+         ".validate": "newData.isString() && newData.val().length<64"
+        },
+        "src": {
+         ".validate": "newData.isString() && newData.val().matches(/^[ch][1-9]$/)"
+        },
+        "at": {
+         ".validate": "newData.isNumber()"
+        },
+        "$other": {
+         ".validate": false
         }
+       }
       }
-    },
-    "tagHolds": {
-      "$g": {
-        ".read": false,
-        ".write": "auth!=null && root.child('games/'+$g+'/meta').child('host').val()===auth.uid && !newData.exists() && (newData.parent().parent().child('games/'+$g+'/meta').child('status').val()==='ended' || newData.parent().parent().child('games/'+$g+'/meta').child('status').val()==='cancelled')",
-        "$a": {
-          ".write": "auth!=null && auth.uid===$a && (!newData.exists() || (newData.child('since').val()===now && newData.child('target').isString() && newData.child('target').val().matches(/^[A-Za-z0-9_-]{1,128}$/) && root.child('games/'+$g+'/meta').child('status').val()==='playing' && root.child('games/'+$g).child('players/'+auth.uid).child('role').val()==='haunter' && root.child('games/'+$g).child('players/'+newData.child('target').val()).child('role').val()==='civilian' && root.child('games/'+$g).child('players/'+auth.uid).child('alive').val()===true && root.child('games/'+$g).child('players/'+auth.uid).child('online').val()===true && root.child('games/'+$g).child('players/'+auth.uid).child('lat').isNumber() && root.child('games/'+$g).child('players/'+auth.uid).child('lng').isNumber() && root.child('games/'+$g).child('players/'+auth.uid).child('acc').isNumber() && root.child('games/'+$g).child('players/'+auth.uid).child('acc').val()>=0 && root.child('games/'+$g).child('players/'+auth.uid).child('acc').val()<=5 && root.child('games/'+$g).child('players/'+auth.uid).child('fixAt').isNumber() && root.child('games/'+$g).child('players/'+auth.uid).child('fixAt').val()>=now-3000 && root.child('games/'+$g).child('players/'+auth.uid).child('fixAt').val()<=now && root.child('games/'+$g).child('players/'+newData.child('target').val()).child('alive').val()===true && root.child('games/'+$g).child('players/'+newData.child('target').val()).child('online').val()===true && root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').isNumber() && root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lng').isNumber() && root.child('games/'+$g).child('players/'+newData.child('target').val()).child('acc').isNumber() && root.child('games/'+$g).child('players/'+newData.child('target').val()).child('acc').val()>=0 && root.child('games/'+$g).child('players/'+newData.child('target').val()).child('acc').val()<=5 && root.child('games/'+$g).child('players/'+newData.child('target').val()).child('fixAt').isNumber() && root.child('games/'+$g).child('players/'+newData.child('target').val()).child('fixAt').val()>=now-3000 && root.child('games/'+$g).child('players/'+newData.child('target').val()).child('fixAt').val()<=now && ((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()-root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()-root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())+((root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lng').val())>180 ? (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lng').val())-360 : ((root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lng').val())<-180 ? (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lng').val())+360 : (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lng').val())))*((root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lng').val())>180 ? (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lng').val())-360 : ((root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lng').val())<-180 ? (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lng').val())+360 : (root.child('games/'+$g).child('players/'+auth.uid).child('lng').val()-root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lng').val())))*((1+(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*0.00030461741978670857)*(1-((root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*(root.child('games/'+$g).child('players/'+auth.uid).child('lat').val()+root.child('games/'+$g).child('players/'+newData.child('target').val()).child('lat').val())*0.00030461741978670857)*1/380)/306)/240)/182)/132)/90)/56)/30)/12)/2))/2))<=0.00000000808782))",
-          "target": {
-            ".validate": "newData.isString()"
-          },
-          "since": {
-            ".validate": "newData.isNumber()"
-          },
-          "$other": {
-            ".validate": false
-          }
+     },
+     "effects": {
+      "$uid": {
+       "$type": {
+        ".validate": "newData.hasChildren(['type','team','at','endsAt']) && newData.child('type').val()===$type",
+        ".write": "auth!=null && root.child('games/'+$g+'/meta/status').val()==='playing' && ( (auth.uid===$uid && !newData.exists()) || (auth.uid===$uid && newData.exists() && root.child('games/'+$g+'/players/'+auth.uid).exists() && root.child('games/'+$g+'/players/'+auth.uid).child('alive').val()===true && root.child('games/'+$g+'/players/'+auth.uid).child('role').val()===newData.child('team').val() && (root.child('games/'+$g+'/powerups/inventory/'+auth.uid+'/s0/type').val()===$type || root.child('games/'+$g+'/powerups/inventory/'+auth.uid+'/s1/type').val()===$type || root.child('games/'+$g+'/powerups/inventory/'+auth.uid+'/s2/type').val()===$type || root.child('games/'+$g+'/powerups/inventory/'+auth.uid+'/s3/type').val()===$type || root.child('games/'+$g+'/powerups/inventory/'+auth.uid+'/s4/type').val()===$type || root.child('games/'+$g+'/powerups/inventory/'+auth.uid+'/s5/type').val()===$type) && (!root.child('games/'+$g+'/powerups/cooldowns/'+auth.uid+'/'+$type).exists() || now>=root.child('games/'+$g+'/powerups/cooldowns/'+auth.uid+'/'+$type).val()-2000) && (!data.exists() || data.child('endsAt').val()<=now+2000)) || ($type==='energyShield' && !newData.exists() && data.exists() && root.child('games/'+$g+'/players/'+auth.uid).child('role').val()==='haunter' && root.child('games/'+$g+'/players/'+auth.uid).child('alive').val()===true) )",
+        "type": {
+         ".validate": "newData.isString() && ( (newData.parent().child('team').val()==='civilian' && (newData.val()==='ghostClock' || newData.val()==='adrenaline' || newData.val()==='energyShield' || newData.val()==='hologramDecoy' || newData.val()==='empBlast' || newData.val()==='safeBubble')) || (newData.parent().child('team').val()==='haunter' && (newData.val()==='haunterVision' || newData.val()==='bloodRush' || newData.val()==='sonarPulse' || newData.val()==='fearWave' || newData.val()==='shadowClone' || newData.val()==='bloodTrail')) )"
+        },
+        "team": {
+         ".validate": "newData.val()==='civilian' || newData.val()==='haunter'"
+        },
+        "at": {
+         ".validate": "newData.isNumber() && newData.val()<=now+10000"
+        },
+        "endsAt": {
+         ".validate": "newData.isNumber() && newData.val()<=now+70000 && newData.val()>=now-10000"
+        },
+        "lat": {
+         ".validate": "newData.isNumber() && newData.val()>=-90 && newData.val()<=90"
+        },
+        "lng": {
+         ".validate": "newData.isNumber() && newData.val()>=-180 && newData.val()<=180"
+        },
+        "r": {
+         ".validate": "newData.isNumber() && newData.val()>0 && newData.val()<=100"
+        },
+        "bearing": {
+         ".validate": "newData.isNumber()"
+        },
+        "spd": {
+         ".validate": "newData.isNumber() && newData.val()>=0 && newData.val()<=5"
+        },
+        "$other": {
+         ".validate": false
         }
+       }
       }
+     },
+     "cooldowns": {
+      "$uid": {
+       "$type": {
+        ".write": "auth!=null && auth.uid===$uid && root.child('games/'+$g+'/meta/status').val()==='playing' && newData.isNumber() && newData.val()<=now+120000 && (!data.exists() || now>=data.val()-2000)",
+        ".validate": "newData.isNumber()"
+       }
+      }
+     }
     }
+   }
   }
+ }
 }
